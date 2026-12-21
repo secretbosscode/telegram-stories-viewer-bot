@@ -168,7 +168,7 @@ RUN set -eu; \
       touch /data/.write-probe && rm /data/.write-probe; \
       test -r /app/dist/index.js; \
       cd /app && node -e "new (require(\"better-sqlite3\"))(\":memory:\").prepare(\"select 1\").get()"; \
-      cd /app && node -e "for (const m of [\"telegraf\",\"telegram\",\"effector\",\"dotenv\",\"node-cron\",\"bip32\",\"bitcoinjs-lib\",\"tiny-secp256k1\",\"p-limit\",\"big-integer\",\"bs58check\"]) require(m)"; \
+      cd /app && node -e "for (const m of [\"telegraf\",\"telegram\",\"effector\",\"dotenv\",\"node-cron\",\"bip32\",\"bitcoinjs-lib\",\"tiny-secp256k1\",\"p-limit\",\"big-integer\",\"bs58check\",\"jpeg-js\"]) require(m)"; \
       echo "entrypoint OK: app user $(id -u):$(id -g) can write /data and load runtime modules"'
 RUN rm -rf /app/node_modules
 COPY --from=deps --chown=appuser:appgroup /app/node_modules /app/node_modules

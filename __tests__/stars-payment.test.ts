@@ -66,6 +66,7 @@ function createBotMock() {
   return {
     telegram: {
       sendMessage: jest.fn(async () => ({ message_id: 1 })),
+      sendPhoto: jest.fn(async () => ({ message_id: 2 })),
       callApi: jest.fn(async () => true),
     },
     on: jest.fn(),
@@ -100,6 +101,7 @@ describe('Telegram Stars result unlocks', () => {
   beforeEach(() => {
     (bot.telegram.sendMessage as jest.Mock).mockClear();
     (bot.telegram.callApi as jest.Mock).mockClear();
+    (bot.telegram.sendPhoto as jest.Mock).mockClear();
     db.prepare('DELETE FROM star_result_bundles').run();
     db.prepare('DELETE FROM star_payments').run();
     db.prepare('DELETE FROM star_orphan_charges').run();
@@ -123,6 +125,49 @@ describe('Telegram Stars result unlocks', () => {
 
     expect(offered).toBe(false);
     expect(bot.telegram.callApi).not.toHaveBeenCalled();
+  });
+
+  const storyWithThumbnail = {
+    id: 101,
+    media: {
+      photo: {
+        sizes: [{
+          className: 'PhotoStrippedSize',
+          bytes: Buffer.from('ASgXr0UUViekFFFFABRRRQAUUUUAFFFFABRRRQB/', 'base64'),
+        }],
+      },
+    },
+  };
+
+  test('shows a blurred preview with the offer text, then the invoice', async () => {
+    const params = { ...makeParams(), activeStories: [storyWithThumbnail] as any };
+
+    expect(await maybeOfferStoryUnlock(params)).toBe(true);
+    expect(bot.telegram.sendPhoto).toHaveBeenCalledWith(
+      '123',
+      { source: expect.any(Buffer) },
+      { caption: expect.stringContaining('2 results found for @target') },
+    );
+    expect(bot.telegram.sendMessage).not.toHaveBeenCalled();
+    expect(bot.telegram.callApi).toHaveBeenCalledWith('sendInvoice', expect.anything());
+    expect((bot.telegram.sendPhoto as jest.Mock).mock.invocationCallOrder[0]!)
+      .toBeLessThan((bot.telegram.callApi as jest.Mock).mock.invocationCallOrder[0]!);
+  });
+
+  test('falls back to the text offer when Telegram refuses the preview', async () => {
+    bot.telegram.sendPhoto.mockRejectedValueOnce(new Error('PHOTO_INVALID_DIMENSIONS'));
+    const params = { ...makeParams(), particularStory: storyWithThumbnail as any };
+
+    expect(await maybeOfferStoryUnlock(params)).toBe(true);
+    expect(bot.telegram.sendMessage).toHaveBeenCalledTimes(1);
+    expect(bot.telegram.callApi).toHaveBeenCalledWith('sendInvoice', expect.anything());
+  });
+
+  test('never sends a preview when the request is not charged for', async () => {
+    const params = { ...makeParams({ isPremium: true }), activeStories: [storyWithThumbnail] as any };
+
+    expect(await maybeOfferStoryUnlock(params)).toBe(false);
+    expect(bot.telegram.sendPhoto).not.toHaveBeenCalled();
   });
 
   test('creates an XTR invoice only after verified results exist', async () => {
