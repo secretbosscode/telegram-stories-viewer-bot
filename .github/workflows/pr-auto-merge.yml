@@ -2,7 +2,11 @@ name: Auto resolve PR conflicts
 
 on:
   workflow_dispatch:
-  pull_request_target:
+  # pull_request, not pull_request_target: GitHub now blocks
+  # pull_request_target on public repositories by default (runs end in
+  # "Startup failure"). The job below only serves same-repository branches,
+  # which get a read/write token on pull_request anyway, so nothing is lost.
+  pull_request:
     types: [opened, synchronize]
   push:
     branches:
@@ -18,13 +22,13 @@ jobs:
     # Same-repository branches only. For a fork PR, head.ref names a branch in
     # the fork, so the checkout below could only fail or, worse, pick up an
     # unrelated base-repository branch of the same name; skipping keeps
-    # fork-triggered pull_request_target runs off the self-hosted runners.
+    # fork-triggered runs off the self-hosted runners.
     if: >-
-      github.event_name == 'pull_request_target' &&
+      github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository
-    # pull_request_target runs this file from the base branch. The job only
-    # runs git merge/push on the checked-out tree and never executes it, so it
-    # may use the self-hosted runners.
+    # For a same-repository branch the author already has write access, and
+    # the job only runs git merge/push on the checked-out tree without
+    # executing it, so it may use the self-hosted runners.
     runs-on: [self-hosted, linux, x64]
     steps:
       - uses: actions/checkout@v4
