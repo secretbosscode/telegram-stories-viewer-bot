@@ -1,14 +1,13 @@
 // src/controllers/send-paginated-stories.ts
 
 import { bot } from 'index';
-import { sendTemporaryMessage } from 'lib';
+import { chunkMediafiles, sendTemporaryMessage } from 'lib';
+import { isUploadable, videoDetails } from 'lib/upload-limit';
 import { t } from 'lib/i18n';
 import { SendPaginatedStoriesArgs, MappedStoryItem, NotifyAdminParams } from 'types';
-import { downloadStories, mapStories } from 'controllers/download-stories';
+import { downloadBudgetMs, downloadStories, mapStories } from 'controllers/download-stories';
 import { notifyAdmin } from 'controllers/send-message';
 import { sendStoryFallbacks } from 'controllers/story-fallback';
-
-const TELEGRAM_MEDIA_GROUP_LIMIT = 10;
 
 export class PartialStoryDeliveryError extends Error {
   readonly deliveredStoryIds: number[];
@@ -40,7 +39,7 @@ async function sendSingleStory(
   if (story.mediaType === 'photo') {
     await bot.telegram.sendPhoto(task.chatId, media, extra);
   } else {
-    await bot.telegram.sendVideo(task.chatId, media, extra);
+    await bot.telegram.sendVideo(task.chatId, media, { ...extra, ...videoDetails(story) });
   }
 }
 
@@ -78,7 +77,7 @@ export async function sendPaginatedStories({
     const controller = new AbortController();
     let lastProgress = Date.now();
     const onProgress = () => { lastProgress = Date.now(); };
-    const globalTimeout = setTimeout(() => controller.abort(), 300000);
+    const globalTimeout = setTimeout(() => controller.abort(), downloadBudgetMs(mapped));
     const activityInterval = setInterval(() => {
       if (Date.now() - lastProgress > 30000) controller.abort();
     }, 5000);
@@ -92,11 +91,9 @@ export async function sendPaginatedStories({
 
     if (controller.signal.aborted) throw new Error('Download timed out');
 
-    const uploadableStories = mapped.filter(
-      (story) => story.buffer && Number(story.bufferSize ?? 0) <= 50,
-    );
+    const uploadableStories = mapped.filter(isUploadable);
     const fallbackCandidates = mapped.filter(
-      (story) => !story.buffer || Number(story.bufferSize ?? 0) > 50,
+      (story) => !isUploadable(story),
     );
 
     if (uploadableStories.length > 0) {
@@ -111,8 +108,7 @@ export async function sendPaginatedStories({
         );
       });
 
-      for (let offset = 0; offset < uploadableStories.length; offset += TELEGRAM_MEDIA_GROUP_LIMIT) {
-        const batch = uploadableStories.slice(offset, offset + TELEGRAM_MEDIA_GROUP_LIMIT);
+      for (const batch of chunkMediafiles(uploadableStories)) {
         if (batch.length === 1) {
           await sendSingleStory(batch[0]!, task);
           deliveredStoryIds.add(batch[0]!.id);
@@ -124,6 +120,7 @@ export async function sendPaginatedStories({
             media: { source: story.buffer! },
             type: story.mediaType,
             caption: getStoryCaption(story, task).slice(0, 1024),
+            ...(story.mediaType === 'video' ? videoDetails(story) : {}),
           })),
         );
         batch.forEach((story) => deliveredStoryIds.add(story.id));

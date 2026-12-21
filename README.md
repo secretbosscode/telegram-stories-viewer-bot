@@ -25,6 +25,21 @@ The compose file sets `stdin_open: true` and `tty: true` so the first userbot lo
 
 Logs are available with `docker logs ghost-stories-bot` and in the file selected by `LOG_FILE`. When `DEBUG_LOG` is enabled, console output is also mirrored to `/data/debug.log`.
 
+## Files over 50 MB
+
+Telegram's hosted Bot API refuses uploads over 50 MB, so the bot sends a link to those stories instead. A [self-hosted Bot API server](https://github.com/tdlib/telegram-bot-api) raises the limit to 2000 MB. It is off by default. To turn it on, add these lines to `.env` and run `docker compose up -d`:
+
+```bash
+COMPOSE_PROFILES=large-files
+BOT_API_ROOT=http://telegram-bot-api:8081
+```
+
+The server reuses `USERBOT_API_ID` and `USERBOT_API_HASH`. If you do not use the compose file, run `aiogram/telegram-bot-api` yourself with `TELEGRAM_LOCAL=1` on a network the bot can reach, and do not publish its port: it speaks plain HTTP.
+
+On the first start the bot waits for the server, then logs out of Telegram's hosted Bot API, which Telegram requires for the move. To go back, clear both settings. Telegram blocks logging in to the hosted API for 10 minutes after that logout, so going back sooner makes the bot restart until the time is up.
+
+Files are held in memory while they are sent, so give the bot container enough RAM for the largest stories you expect.
+
 ## Telegram Stars payments
 
 The normal production mode uses Telegram Stars to sell verified result bundles:
@@ -98,6 +113,7 @@ An administrator with an existing BTC configuration can select the legacy provid
 | `USERBOT_PASSWORD` | optional | Two-factor authentication password for the userbot account. |
 | `USERBOT_PHONE_CODE` | first login only | Login code for the initial userbot session. |
 | `BOT_ADMIN_ID` | yes | Telegram ID of the bot administrator. |
+| `BOT_API_ROOT` | optional | Base URL of a self-hosted Bot API server. Raises the upload limit from 50 MB to 2000 MB. |
 | `BTC_WALLET_ADDRESS` | optional legacy | Fixed address for legacy BTC Premium mode. |
 | `BTC_XPUB` | optional legacy | Extended public key for legacy BTC mode. |
 | `BTC_YPUB` | optional legacy | Extended public key in YPUB format. |

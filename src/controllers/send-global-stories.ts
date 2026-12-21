@@ -1,5 +1,6 @@
 import { bot, GLOBAL_STORIES_PAGE_SIZE, GLOBAL_STORIES_CALLBACK_PREFIX } from 'index';
 import { chunkMediafiles, sendTemporaryMessage } from 'lib';
+import { isUploadable, videoDetails } from 'lib/upload-limit';
 import { t } from 'lib/i18n';
 import { downloadStories, mapStories } from 'controllers/download-stories';
 import { SendStoriesArgs, MappedStoryItem, NotifyAdminParams, UserInfo } from 'types';
@@ -121,9 +122,7 @@ export async function sendGlobalStories({ stories, task, storyOwnersById }: Send
       await downloadStories(storiesNeedingRefresh, 'active');
     }
 
-    const uploadableStories = mapped.filter(
-      (x: MappedStoryItem) => x.buffer && x.bufferSize! <= 50
-    );
+    const uploadableStories = mapped.filter(isUploadable);
 
     if (uploadableStories.length > 0) {
       await sendTemporaryMessage(
@@ -146,7 +145,7 @@ export async function sendGlobalStories({ stories, task, storyOwnersById }: Send
           if (single.mediaType === 'photo') {
             await bot.telegram.sendPhoto(task.chatId, media, extra);
           } else {
-            await bot.telegram.sendVideo(task.chatId, media, extra);
+            await bot.telegram.sendVideo(task.chatId, media, { ...extra, ...videoDetails(single) });
           }
           continue;
         }
@@ -156,6 +155,7 @@ export async function sendGlobalStories({ stories, task, storyOwnersById }: Send
             media: { source: x.buffer! },
             type: x.mediaType,
             caption: x.caption ?? t(task.locale, 'global.label'),
+            ...(x.mediaType === 'video' ? videoDetails(x) : {}),
           })),
         );
       }
