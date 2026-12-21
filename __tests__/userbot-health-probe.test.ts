@@ -23,12 +23,12 @@ class FakeTelegramClient {
     if (startBehaviour === 'fail') throw new Error('connect EHOSTUNREACH 149.154.175.60:80');
   }
   async sendMessage() {}
-  async disconnect() {}
+  async destroy() {}
   invoke() {
     return probeBehaviour === 'hang' ? new Promise(() => undefined) : Promise.resolve({});
   }
 }
-jest.mock('telegram', () => ({
+jest.mock('teleproto', () => ({
   TelegramClient: FakeTelegramClient,
   Api: { updates: { GetState: class GetState {} } },
 }));

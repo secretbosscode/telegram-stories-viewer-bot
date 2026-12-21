@@ -5,7 +5,7 @@ import { bot } from 'index';
 import { sendTemporaryMessage } from 'lib';
 import { uploadStoryMedia } from 'controllers/upload-story-media';
 import { Markup } from 'telegraf';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import { t } from 'lib/i18n';
 import { InlineKeyboardButton } from 'telegraf/typings/core/types/typegram';
 import { SendStoriesArgs, MappedStoryItem, StoriesModel, NotifyAdminParams } from 'types';

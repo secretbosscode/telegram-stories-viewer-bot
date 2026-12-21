@@ -1,5 +1,5 @@
 import { Userbot } from 'config/userbot';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 
 /**
  * Temporarily unhides a peer's stories, executes the provided async callback, and

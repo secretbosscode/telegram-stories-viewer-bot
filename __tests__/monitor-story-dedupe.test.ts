@@ -17,7 +17,7 @@ jest.mock('lib/i18n', () => ({
 import { Userbot } from '../src/config/userbot';
 import { addMonitor, removeMonitor } from '../src/db';
 import { checkSingleMonitor } from '../src/services/monitor-service';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 test('sends story again when ID reused with new date', async () => {

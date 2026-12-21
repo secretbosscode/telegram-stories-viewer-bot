@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 jest.mock('../src/config/userbot', () => ({
@@ -154,7 +154,7 @@ it('a transient failure on a numeric id propagates instead of being retried as a
   expect(getEntity).toHaveBeenCalledTimes(1);
 });
 
-it('a numeric id that gramJS cannot find is retried as a username', async () => {
+it('a numeric id that Telegram cannot find is retried as a username', async () => {
   const getEntity = jest.fn(async (arg: any) => {
     if (typeof arg === 'string') return { id: bigInt(5) };
     throw new Error('Could not find the input entity for {"userId":"123456789"}.');

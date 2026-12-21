@@ -6,7 +6,7 @@ import { SendStoriesArgs, MappedStoryItem, NotifyAdminParams, UserInfo } from 't
 import { notifyAdmin } from 'controllers/send-message';
 import { withPeerStoriesTemporarilyVisible } from 'services/hidden-stories';
 import { Userbot } from 'config/userbot';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 
 function extractStoryItems(result: any): Api.TypeStoryItem[] {
   if (!result) {

@@ -24,7 +24,7 @@
     "node-cron": "^4.1.0",
     "p-limit": "^6.2.0",
     "telegraf": "^4.16.3",
-    "telegram": "^2.26.22",
+    "teleproto": "1.237.0",
     "tiny-secp256k1": "^2.2.3"
   },
   "devDependencies": {

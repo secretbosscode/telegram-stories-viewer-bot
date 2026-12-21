@@ -70,3 +70,14 @@ test('an aborted request does not start a retry after a stalled attempt', async 
   // The wedged client is still replaced, but no second download is started.
   expect(reconnect).toHaveBeenCalledTimes(1);
 });
+
+test('a recording too large to hold in memory is reported as failed, not downloaded', async () => {
+  const downloadMedia = jest.fn();
+  (Userbot.getInstance as any).mockResolvedValue({ downloadMedia });
+  const stories: any[] = [
+    { id: 8, mediaType: 'video', date: new Date(), media: { document: { size: 400 * 1024 * 1024 } } },
+  ];
+  const result = await downloadStories(stories, 'active');
+  expect(downloadMedia).not.toHaveBeenCalled();
+  expect(result.failed.map((story) => story.id)).toEqual([8]);
+});

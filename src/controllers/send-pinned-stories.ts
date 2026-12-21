@@ -6,7 +6,7 @@ import { bot } from 'index';
 import { chunkMediafiles, timeout, sendTemporaryMessage } from 'lib';
 import { Markup } from 'telegraf';
 import { t } from 'lib/i18n';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import { InlineKeyboardButton } from 'telegraf/typings/core/types/typegram';
 import {
   SendStoriesArgs,

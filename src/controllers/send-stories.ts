@@ -62,6 +62,7 @@ export const sendStoriesFx = createEffect<SendStoriesFxParams, void, Error>(
       particularStory,
       globalStories,
       globalStoryOwnersById,
+      liveStoryNotified,
       task,
     } = params;
 
@@ -178,7 +179,7 @@ export const sendStoriesFx = createEffect<SendStoriesFxParams, void, Error>(
           task,
           baseInfo: `📥 Stories sent for ${task.link} (chatId: ${task.chatId})`,
         } as NotifyAdminParams);
-      } else {
+      } else if (!liveStoryNotified) {
         await sendTemporaryMessage(
           bot,
           task.chatId,

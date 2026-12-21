@@ -5,7 +5,7 @@ import { bot } from 'index';
 import { sendTemporaryMessage } from 'lib';
 import { uploadStoryMedia } from 'controllers/upload-story-media';
 import { t } from 'lib/i18n';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 
 import { SendStoriesArgs, MappedStoryItem, StoriesModel, NotifyAdminParams } from 'types';
 import { downloadStories, mapStories } from 'controllers/download-stories';

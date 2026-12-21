@@ -115,6 +115,12 @@ Send the bot a username, phone number, or direct story link. The bot checks for 
 
 Active Premium users and administrators retain the existing bypass behavior. Premium users can retrieve archived stories with `/archive <@username>` and monitor up to five profiles using `/monitor` and `/unmonitor`. Administrators can also fetch the global stories feed with `/globalstories`.
 
+## Live stories and real-time capture
+
+A live story has no file until it ends, when Telegram replaces it with a recording. The bot remembers live stories it sees and checks them every two minutes. It sends the recording to the account's `/monitor` subscribers, and to administrators, Premium users, and (outside Stars mode) anyone who asked for that account while it was live. Users who pay per result are told to search again after it ends. Recordings over 300 MB are sent as a link. The bot stops waiting after 48 hours.
+
+Monitored stories are also captured as soon as Telegram announces them, which can save a story deleted before the next hourly check. Telegram announces stories only for some accounts, mainly the userbot's contacts, and the hourly check still covers the rest. Administrators can send `/realtime` to see, for each monitored account, how many new stories arrived this way in the last 30 days.
+
 ## Development
 
 The application is written in TypeScript. Install Node.js and run:

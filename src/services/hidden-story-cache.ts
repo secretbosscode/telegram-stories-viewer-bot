@@ -1,4 +1,4 @@
-import { Api, TelegramClient, utils } from 'telegram';
+import { Api, TelegramClient, utils } from 'teleproto';
 import { db } from 'db';
 
 interface HiddenStoryRow {

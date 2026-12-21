@@ -19,7 +19,7 @@ jest.mock('../src/services/premium-service', () => ({ isUserPremium: jest.fn(() 
 import { Userbot } from '../src/config/userbot';
 import { addMonitor, removeMonitor, getMonitor } from '../src/db';
 import { forceCheckMonitors, startMonitorLoop, stopMonitorLoop } from '../src/services/monitor-service';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 afterEach(() => stopMonitorLoop());

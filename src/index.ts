@@ -27,6 +27,9 @@ import './config/setup-logs';
 import { IContextBot } from 'config/context-interface';
 import { BOT_ADMIN_ID, BOT_TOKEN, LOG_FILE } from 'config/env-config';
 import { initUserbot } from 'config/userbot';
+import { startLiveStoryPolling, stopLiveStoryPolling } from 'services/live-stories';
+import { getStoryCoverage, startCoverage } from 'services/story-coverage';
+import { onStoryUpdate } from 'services/story-updates';
 import { t } from './lib/i18n';
 import { session, Telegraf } from 'telegraf';
 import fs from 'fs';
@@ -74,6 +77,8 @@ import {
   removeProfileMonitor,
   userMonitorCount,
   listUserMonitors,
+  deliverLiveRecording,
+  handleMonitoredStoryUpdate,
   startMonitorLoop,
   stopMonitorLoop,
   CHECK_INTERVAL_HOURS,
@@ -93,6 +98,7 @@ import { scheduleDatabaseBackups } from './services/backup-service';
 import { handleUpgrade } from 'controllers/upgrade';
 import { handlePremium } from 'controllers/premium';
 import { sendProfileMedia } from 'controllers/send-profile-media';
+import { sendRealtimeReport } from 'controllers/realtime-report';
 import { notifyAdmin } from 'controllers/send-message';
 import { UserInfo } from 'types';
 import {
@@ -167,6 +173,7 @@ function getAdminCommands(locale: string) {
     { command: 'flush', description: t(locale, 'cmd.flush') },
     { command: 'forcemonitor', description: t(locale, 'cmd.forcemonitor') },
     { command: 'stopmonitor', description: t(locale, 'cmd.stopmonitor') },
+    { command: 'realtime', description: t(locale, 'cmd.realtime') },
     { command: 'globalstories', description: t(locale, 'cmd.globalstories') },
     { command: 'welcome', description: t(locale, 'cmd.welcome') },
     { command: 'bugreport', description: t(locale, 'cmd.listbugs') },
@@ -1162,6 +1169,18 @@ bot.command('forcemonitor', async (ctx) => {
   }
 });
 
+bot.command('realtime', async (ctx) => {
+  if (ctx.from.id != BOT_ADMIN_ID) return;
+  const locale = ctx.from.language_code || 'en';
+  if (!isActivated(ctx.from.id)) return ctx.reply(t(locale, 'msg.startFirst'));
+  try {
+    await sendRealtimeReport(ctx, locale);
+  } catch (e) {
+    console.error('Error in /realtime:', e);
+    await ctx.reply(t(locale, 'error.generic'));
+  }
+});
+
 bot.command('stopmonitor', async (ctx) => {
   if (ctx.from.id != BOT_ADMIN_ID) return;
   const locale = ctx.from.language_code || 'en';
@@ -1404,6 +1423,9 @@ async function startApp() {
     );
   }, 60_000);
   queuePoll.unref?.();
+  startCoverage();
+  onStoryUpdate(handleMonitoredStoryUpdate);
+  startLiveStoryPolling(deliverLiveRecording);
   startMonitorLoop();
   resumePendingChecks();
   scheduleDatabaseBackups();
@@ -1451,6 +1473,7 @@ async function shutdown(signal: string): Promise<void> {
     } catch {}
     try {
       stopMonitorLoop();
+      stopLiveStoryPolling();
     } catch {}
     try {
       const { Userbot } = await import('config/userbot');

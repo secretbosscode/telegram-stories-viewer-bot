@@ -17,7 +17,7 @@ jest.mock('lib/i18n', () => ({
 import { Userbot } from '../src/config/userbot';
 import { addMonitor, removeMonitor, listSentStoryKeys } from '../src/db';
 import { checkSingleMonitor } from '../src/services/monitor-service';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 function createInvoke(active: any[], pinned: any[] = [], byId: any[] = []) {

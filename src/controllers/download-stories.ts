@@ -1,7 +1,7 @@
 // src/controllers/download-stories.ts
 
 import { Userbot } from 'config/userbot';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import pLimit from 'p-limit'; // Ensure: npm install p-limit (if not already)
 import { ensureStealthMode } from 'services/stealth-mode';
 import { isNotConnectedError } from 'lib/telegram-retry';
@@ -11,13 +11,23 @@ import { isNotConnectedError } from 'lib/telegram-retry';
 const DOWNLOAD_CONCURRENCY_LIMIT = 3;
 const limit = pLimit(DOWNLOAD_CONCURRENCY_LIMIT);
 
-// Upper bound for a single story download. A gramJS transfer can hang without
+// Upper bound for a single story download. A transfer can hang without
 // ever rejecting after "Connection closed while receiving data" on an exported
 // data-centre sender; in production that froze the whole monitor loop behind
 // one story (Sep 4: 08:37 until the next restart; Sep 5: 19:01 until redeploy).
 // Stories are at most ~50 MB and a 12 MB video took ~25 s in the logs, so three
 // minutes is generous. Overridable for tests and slow links.
 export const DOWNLOAD_TIMEOUT_MS = Number(process.env.STORY_DOWNLOAD_TIMEOUT_MS) || 3 * 60 * 1000;
+
+// A download is held in memory, and the recording of a long live story could
+// exhaust it. Ordinary stories stay far below this; above it, callers send a link.
+const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024;
+
+function mediaBytes(media: Api.TypeMessageMedia): number {
+  return 'document' in media && media.document && 'size' in media.document
+    ? Number(media.document.size)
+    : 0;
+}
 
 class DownloadTimeoutError extends Error {
   constructor(storyId: number, ms: number) {
@@ -153,6 +163,15 @@ export async function downloadStories(
         storyItem.downloadStatus = 'skipped';
         storyItem.downloadSkippedReason = 'no_media';
         skippedStories.push(storyItem);
+        return;
+      }
+
+      const bytes = mediaBytes(storyItem.media);
+      if (bytes > MAX_DOWNLOAD_BYTES) {
+        console.warn(`[DownloadStories] Story ${storyItem.id} is too large to download (${bytes} bytes).`);
+        storyItem.downloadStatus = 'failed';
+        storyItem.downloadError = 'too_large';
+        failedStories.push(storyItem);
         return;
       }
 

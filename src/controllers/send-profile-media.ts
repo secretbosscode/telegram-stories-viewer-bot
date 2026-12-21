@@ -1,7 +1,7 @@
 import { Userbot } from 'config/userbot';
 import { bot } from 'index';
 import { sendTemporaryMessage, chunkArray, getEntityWithTempContact } from 'lib';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import { notifyAdmin } from 'controllers/send-message';
 import { t } from "lib/i18n";
 import { User } from 'telegraf/typings/core/types/typegram';

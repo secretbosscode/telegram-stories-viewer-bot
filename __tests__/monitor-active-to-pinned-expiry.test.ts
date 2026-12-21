@@ -15,7 +15,7 @@ jest.mock('lib/i18n', () => ({ t: () => '' }));
 import { Userbot } from '../src/config/userbot';
 import { addMonitor, removeMonitor, pruneOrphanedSentStories } from '../src/db';
 import { checkSingleMonitor } from '../src/services/monitor-service';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 test('a story delivered while active is not re-sent when it reappears pinned after expiry', async () => {
