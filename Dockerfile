@@ -42,7 +42,30 @@ RUN node -e ' \
   }'
 
 # =========================================================================
-# Stage 3: The application image
+# Stage 3: Build - install, compile, then drop dev dependencies
+# =========================================================================
+# The compilers better-sqlite3 may need (python3, make, g++) and the dev
+# toolchain (TypeScript, Jest, ESLint) live only in this stage. The runtime
+# image below copies the compiled dist/ and the pruned production
+# node_modules out of it, so none of that ships.
+FROM node:22-alpine AS build
+
+RUN apk add --no-cache python3 make g++
+
+# Ensure the latest npm is installed to avoid upgrade notices
+RUN npm install -g npm@11.4.1
+
+WORKDIR /app
+COPY --from=manifest /src/package.json /src/package-lock.json ./
+RUN npm ci --legacy-peer-deps
+COPY . .
+RUN npm run build
+# Kept for the verify stage, which needs the full toolchain to run Jest.
+RUN cp -a node_modules /opt/node_modules-full
+RUN npm prune --omit=dev --legacy-peer-deps
+
+# =========================================================================
+# Stage 4: The application image
 # =========================================================================
 # Use the official Node.js LTS alpine runtime as our secure and reliable base.
 FROM node:22-alpine AS app
@@ -50,11 +73,9 @@ FROM node:22-alpine AS app
 # Copy the freshly compiled gosu binary from our builder stage.
 COPY --from=builder /usr/local/bin/gosu /usr/local/bin/gosu
 
-# Install only the remaining system dependencies.
-RUN apk add --no-cache sqlite sqlite-dev python3 make g++ shadow
-
-# Ensure the latest npm is installed to avoid upgrade notices
-RUN npm install -g npm@11.4.1
+# Runtime system packages only: the sqlite CLI for inspecting /data by hand,
+# and shadow for the PUID/PGID remapping in entrypoint.sh.
+RUN apk add --no-cache sqlite shadow
 
 # Set the working directory inside the container.
 WORKDIR /app
@@ -66,18 +87,15 @@ RUN addgroup --system --gid 1001 appgroup
 RUN adduser --system --uid 1001 --ingroup appgroup --shell /bin/sh appuser
 
 # =========================================================================
-# Copy and build the application
+# Copy the built application
 # =========================================================================
-# Everything under /app is created as appuser:appgroup directly. This gives the
-# same ownership the old trailing `chown -R appuser:appgroup /app` produced,
-# without that step re-writing all of node_modules into an extra layer on
-# every build (which was also re-pushed to the registry every time). gosu is
-# used instead of `USER appuser` so the image config keeps no USER at all.
+# Everything under /app is owned by appuser:appgroup, as before. The real
+# package.json (with the released version) comes from the build stage's
+# `COPY . .`, not the normalised manifest.
 RUN chown appuser:appgroup /app
-COPY --from=manifest --chown=appuser:appgroup /src/package.json /src/package-lock.json ./
-RUN gosu appuser npm ci --legacy-peer-deps
-COPY --chown=appuser:appgroup . .
-RUN gosu appuser npm run build
+COPY --from=build --chown=appuser:appgroup /app/package.json /app/package-lock.json ./
+COPY --from=build --chown=appuser:appgroup /app/node_modules ./node_modules
+COPY --from=build --chown=appuser:appgroup /app/dist ./dist
 
 # =========================================================================
 # Set up environment and permissions
@@ -103,13 +121,15 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["/usr/local/bin/healthc
 CMD ["node", "dist/index.js"]
 
 # =========================================================================
-# Stage 4: Pre-publish verification (CI only: `--target verify`)
+# Stage 5: Pre-publish verification (CI only: `--target verify`)
 # =========================================================================
 # Not part of the default build. docker-publish.yml builds this target before
-# pushing: the Jest suite runs against the exact node_modules and dist that
-# ship, and the real entrypoint is exercised under the deployment UID/GID.
-# Everything here happens inside the BuildKit sandbox, so the tests' writes to
-# /data never touch the runner or the TrueNAS host.
+# pushing. First the real entrypoint is exercised under the deployment
+# UID/GID against the exact dist and production node_modules that ship. Then
+# the dev toolchain, sources and tests are layered on (same lockfile, same
+# compiled better-sqlite3) and the Jest suite runs. Everything happens inside
+# the BuildKit sandbox, so the tests' writes to /data never touch the runner
+# or the TrueNAS host.
 FROM app AS verify
 ENV NODE_ENV=test \
     PROD_BOT_TOKEN=test-token \
@@ -120,13 +140,16 @@ ENV NODE_ENV=test \
     USERBOT_PASSWORD= \
     USERBOT_PHONE_CODE= \
     BOT_ADMIN_ID=999
-RUN mkdir -p /data && chown appuser:appgroup /data
-RUN gosu appuser timeout 360s npm test -- --runInBand --forceExit
 RUN set -eu; \
     for f in entrypoint.sh healthcheck.sh; do \
       mode=$(stat -c '%a %u:%g' "/usr/local/bin/$f"); \
       echo "$f: $mode"; \
       [ "$mode" = "755 0:0" ] || { echo "$f must be 0755 root:root" >&2; exit 1; }; \
+    done; \
+    for tool in python3 make g++ gcc tsc jest; do \
+      if command -v "$tool" >/dev/null 2>&1 || [ -e "/app/node_modules/.bin/$tool" ]; then \
+        echo "$tool must not ship in the runtime image" >&2; exit 1; \
+      fi; \
     done; \
     rm -rf /data && mkdir /data; \
     PUID=568 PGID=568 /usr/local/bin/entrypoint.sh sh -c ' \
@@ -135,7 +158,13 @@ RUN set -eu; \
       touch /data/.write-probe && rm /data/.write-probe; \
       test -r /app/dist/index.js; \
       cd /app && node -e "new (require(\"better-sqlite3\"))(\":memory:\").prepare(\"select 1\").get()"; \
-      echo "entrypoint OK: app user $(id -u):$(id -g) can write /data and load native modules"'
+      cd /app && node -e "for (const m of [\"telegraf\",\"telegram\",\"effector\",\"dotenv\",\"node-cron\",\"bip32\",\"bitcoinjs-lib\",\"tiny-secp256k1\",\"p-limit\",\"big-integer\",\"bs58check\"]) require(m)"; \
+      echo "entrypoint OK: app user $(id -u):$(id -g) can write /data and load runtime modules"'
+RUN rm -rf /app/node_modules
+COPY --from=build --chown=appuser:appgroup /opt/node_modules-full /app/node_modules
+COPY --chown=appuser:appgroup . /app/
+RUN rm -rf /data && mkdir -p /data && chown appuser:appgroup /data
+RUN gosu appuser timeout 360s npm test -- --runInBand --forceExit
 
 # =========================================================================
 # Default target: the application image (keep this stage last)
