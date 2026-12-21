@@ -24,22 +24,3 @@ services:
     # Map a directory on the host to /data inside the container.
     volumes:
       - /path/to/storage:/data
-
-  # Optional: lets the bot send files over 50 MB. Starts only when .env has
-  # COMPOSE_PROFILES=large-files; also set BOT_API_ROOT there (see README).
-  # The port is deliberately not published: the server speaks plain HTTP.
-  telegram-bot-api:
-    image: aiogram/telegram-bot-api:10.5
-    container_name: ghost-stories-bot-api
-    profiles:
-      - large-files
-    restart: unless-stopped
-    environment:
-      - TELEGRAM_LOCAL=1
-      - TELEGRAM_API_ID=${USERBOT_API_ID:-}
-      - TELEGRAM_API_HASH=${USERBOT_API_HASH:-}
-    volumes:
-      - telegram-bot-api-data:/var/lib/telegram-bot-api
-
-volumes:
-  telegram-bot-api-data:

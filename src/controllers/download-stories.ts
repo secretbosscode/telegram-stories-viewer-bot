@@ -23,7 +23,7 @@ export const DOWNLOAD_TIMEOUT_MS = Number(process.env.STORY_DOWNLOAD_TIMEOUT_MS)
 
 // A download is held in memory, and the recording of a long live story could
 // exhaust it. Ordinary stories stay far below 300 MB; above the limit, callers send
-// a link. A self-hosted Bot API server raises the limit to what it can upload.
+// a link. Raising MAX_FILE_MB raises this limit too.
 const MAX_DOWNLOAD_BYTES = Math.max(300, MAX_UPLOAD_MB) * 1024 * 1024;
 
 function mediaBytes(media: Api.TypeMessageMedia): number {

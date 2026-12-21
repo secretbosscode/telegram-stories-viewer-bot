@@ -76,7 +76,7 @@ export async function prepareBotApiServer({
 
   if (!root) {
     if (!previous) return;
-    console.log(`[BotApi] BOT_API_ROOT was removed; moving back from ${previous} to Telegram's hosted Bot API.`);
+    console.log(`[BotApi] No Bot API server is in use; moving back from ${previous} to Telegram's hosted Bot API.`);
     // Best effort: the old container is often gone by now.
     await logOut(previous, token).catch((error) => console.warn(`[BotApi] ${error.message}`));
     fs.rmSync(markerFile, { force: true });
