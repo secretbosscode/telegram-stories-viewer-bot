@@ -42,13 +42,15 @@ RUN node -e ' \
   }'
 
 # =========================================================================
-# Stage 3: Build - install, compile, then drop dev dependencies
+# Stage 3: Dependencies - full install, then a production-only copy
 # =========================================================================
 # The compilers better-sqlite3 may need (python3, make, g++) and the dev
-# toolchain (TypeScript, Jest, ESLint) live only in this stage. The runtime
-# image below copies the compiled dist/ and the pruned production
-# node_modules out of it, so none of that ships.
-FROM node:22-alpine AS build
+# toolchain (TypeScript, Jest, ESLint) live only in these stages. The runtime
+# image copies the compiled dist/ and the pruned production node_modules out
+# of them, so none of that ships. Both installs depend only on the normalised
+# manifest, so a release that changes no dependency reuses them from cache
+# and the runtime node_modules layer is not re-pushed.
+FROM node:22-alpine AS deps
 
 RUN apk add --no-cache python3 make g++
 
@@ -58,14 +60,19 @@ RUN npm install -g npm@11.4.1
 WORKDIR /app
 COPY --from=manifest /src/package.json /src/package-lock.json ./
 RUN npm ci --legacy-peer-deps
-COPY . .
-RUN npm run build
-# Kept for the verify stage, which needs the full toolchain to run Jest.
-RUN cp -a node_modules /opt/node_modules-full
+
+FROM deps AS prod-deps
 RUN npm prune --omit=dev --legacy-peer-deps
 
 # =========================================================================
-# Stage 4: The application image
+# Stage 4: Build - compile TypeScript with the full toolchain
+# =========================================================================
+FROM deps AS build
+COPY . .
+RUN npm run build
+
+# =========================================================================
+# Stage 5: The application image
 # =========================================================================
 # Use the official Node.js LTS alpine runtime as our secure and reliable base.
 FROM node:22-alpine AS app
@@ -93,8 +100,11 @@ RUN adduser --system --uid 1001 --ingroup appgroup --shell /bin/sh appuser
 # package.json (with the released version) comes from the build stage's
 # `COPY . .`, not the normalised manifest.
 RUN chown appuser:appgroup /app
+# node_modules goes first: it depends only on the normalised manifest, so
+# its layer stays identical across releases. Anything copied before it would
+# change on every version bump and drag this layer along.
+COPY --from=prod-deps --chown=appuser:appgroup /app/node_modules ./node_modules
 COPY --from=build --chown=appuser:appgroup /app/package.json /app/package-lock.json ./
-COPY --from=build --chown=appuser:appgroup /app/node_modules ./node_modules
 COPY --from=build --chown=appuser:appgroup /app/dist ./dist
 
 # =========================================================================
@@ -121,7 +131,7 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD ["/usr/local/bin/healthc
 CMD ["node", "dist/index.js"]
 
 # =========================================================================
-# Stage 5: Pre-publish verification (CI only: `--target verify`)
+# Stage 6: Pre-publish verification (CI only: `--target verify`)
 # =========================================================================
 # Not part of the default build. docker-publish.yml builds this target before
 # pushing. First the real entrypoint is exercised under the deployment
@@ -161,7 +171,7 @@ RUN set -eu; \
       cd /app && node -e "for (const m of [\"telegraf\",\"telegram\",\"effector\",\"dotenv\",\"node-cron\",\"bip32\",\"bitcoinjs-lib\",\"tiny-secp256k1\",\"p-limit\",\"big-integer\",\"bs58check\"]) require(m)"; \
       echo "entrypoint OK: app user $(id -u):$(id -g) can write /data and load runtime modules"'
 RUN rm -rf /app/node_modules
-COPY --from=build --chown=appuser:appgroup /opt/node_modules-full /app/node_modules
+COPY --from=deps --chown=appuser:appgroup /app/node_modules /app/node_modules
 COPY --chown=appuser:appgroup . /app/
 RUN rm -rf /data && mkdir -p /data && chown appuser:appgroup /data
 RUN gosu appuser timeout 360s npm test -- --runInBand --forceExit
