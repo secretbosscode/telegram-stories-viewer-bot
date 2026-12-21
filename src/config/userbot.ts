@@ -1,6 +1,6 @@
-import { TelegramClient, Api } from 'telegram';
-import { StringSession } from 'telegram/sessions';
-import { Raw } from 'telegram/events';
+import { TelegramClient, Api } from 'teleproto';
+import { StringSession } from 'teleproto/sessions';
+import { Raw } from 'teleproto/events';
 import fs from 'fs';
 import readline from 'readline';
 import path from 'path';
@@ -9,6 +9,7 @@ import {
   withTelegramRetry,
   wrapClientWithRetry,
   isNoWorkersError,
+  isNotConnectedError,
 } from 'lib/telegram-retry';
 import { t } from 'lib/i18n';
 
@@ -20,6 +21,12 @@ import {
   USERBOT_PHONE_CODE
 } from './env-config';
 import { handleHiddenStoryUpdate } from 'services/hidden-story-cache';
+import { emitStoryUpdate } from 'services/story-updates';
+
+// teleproto's crypto package loads a prebuilt native binary when one is
+// installed. The JavaScript and Node implementations do the same work, and
+// this process holds a full account login, so only readable code runs here.
+process.env.CIFRANTE_NATIVE ??= '0';
 
 /**
  * The watchdog counts errors whose message mentions a timeout or a lost
@@ -99,7 +106,8 @@ export class Userbot {
   public static async reset(): Promise<void> {
     if (Userbot.client) {
       try {
-        await Userbot.client.disconnect();
+        // destroy() also stops the timers and update handlers of the old client.
+        await Userbot.client.destroy();
       } catch (e) {
         console.error('[Userbot] Error while disconnecting:', e);
       }
@@ -206,7 +214,7 @@ export class Userbot {
       }
       console.error('[Userbot] Connection check failed:', err);
       Userbot.markUnhealthy();
-      recordTimeoutError(err);
+      recordTimeoutError(isNotConnectedError(err) ? asConnectionFailure(err, 'Probe') : err);
       try {
         await withTimeout(
           Userbot.reconnect('connection check'),
@@ -312,6 +320,7 @@ async function initClient() {
       } catch (err) {
         console.error('[Userbot] Hidden story cache handler error:', err);
       }
+      if (update instanceof Api.UpdateStory) await emitStoryUpdate(update);
     }
   };
 

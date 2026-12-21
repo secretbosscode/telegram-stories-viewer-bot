@@ -1,4 +1,4 @@
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import { Userbot } from 'config/userbot';
 import { STEALTH_MODE_ENABLED } from 'config/env-config';
 

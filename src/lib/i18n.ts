@@ -11,6 +11,7 @@ import nl from '../locales/nl.json';
 import it from '../locales/it.json';
 import ms from '../locales/ms.json';
 import uk from '../locales/uk.json';
+import liveTranslations from '../locales/live';
 import starsTranslations from '../locales/stars';
 import starsMonitoringTranslations from '../locales/stars-monitoring';
 
@@ -36,6 +37,7 @@ const locales: Record<string, Record<string, string>> = Object.fromEntries(
     {
       ...messages,
       ...(starsTranslations[locale] ?? starsTranslations.en),
+      ...(liveTranslations[locale] ?? liveTranslations.en),
       ...(starsMonitoringTranslations[locale] ?? starsMonitoringTranslations.en),
     },
   ]),

@@ -1,6 +1,6 @@
 import * as jpeg from 'jpeg-js';
-import type { Api } from 'telegram';
-import { strippedPhotoToJpg } from 'telegram/Utils';
+import type { Api } from 'teleproto';
+import { strippedPhotoToJpg } from 'teleproto/Utils';
 
 const MAX_TILES = 9;
 // Encoding runs on the bot's main thread, so tiles stay small. The source is

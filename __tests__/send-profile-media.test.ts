@@ -33,7 +33,7 @@ const bot = {
 jest.mock('../src/index.ts', () => ({ bot }));
 
 class Photo {}
-jest.mock('telegram', () => ({
+jest.mock('teleproto', () => ({
   Api: {
     photos: {
       GetUserPhotos: class GetUserPhotos {},

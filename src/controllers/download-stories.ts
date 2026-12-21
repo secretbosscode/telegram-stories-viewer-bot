@@ -1,24 +1,36 @@
 // src/controllers/download-stories.ts
 
 import { Userbot } from 'config/userbot';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import pLimit from 'p-limit'; // Ensure: npm install p-limit (if not already)
 import { ensureStealthMode } from 'services/stealth-mode';
 import { isNotConnectedError } from 'lib/telegram-retry';
+import { MAX_UPLOAD_MB } from 'lib/upload-limit';
 
 // --- Configuration for Concurrency ---
 // If you get FLOOD_WAIT errors from Telegram, lower this.
 const DOWNLOAD_CONCURRENCY_LIMIT = 3;
 const limit = pLimit(DOWNLOAD_CONCURRENCY_LIMIT);
 
-// Longest a single story download may go without receiving data. A gramJS
-// transfer can hang without ever rejecting after "Connection closed while receiving data" on an exported
+// Longest a single story download may go without receiving data. A transfer
+// can hang without ever rejecting after "Connection closed while receiving data" on an exported
 // data-centre sender; in production that froze the whole monitor loop behind
 // one story (Sep 4: 08:37 until the next restart; Sep 5: 19:01 until redeploy).
 // A 12 MB video took ~25 s in the logs, so a fixed limit would cut off large
 // files mid-transfer. The timer restarts whenever a chunk arrives: it measures
 // silence, not total time. Overridable for tests and slow links.
 export const DOWNLOAD_TIMEOUT_MS = Number(process.env.STORY_DOWNLOAD_TIMEOUT_MS) || 3 * 60 * 1000;
+
+// A download is held in memory, and the recording of a long live story could
+// exhaust it. Ordinary stories stay far below 300 MB; above the limit, callers send
+// a link. A self-hosted Bot API server raises the limit to what it can upload.
+const MAX_DOWNLOAD_BYTES = Math.max(300, MAX_UPLOAD_MB) * 1024 * 1024;
+
+function mediaBytes(media: Api.TypeMessageMedia): number {
+  return 'document' in media && media.document && 'size' in media.document
+    ? Number(media.document.size)
+    : 0;
+}
 
 class DownloadTimeoutError extends Error {
   constructor(storyId: number, ms: number) {
@@ -145,11 +157,13 @@ export async function downloadStories(
     const maxAttempts = 2;
     let lastError: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let usedClient: unknown;
       try {
         // Resolve the client on every attempt. Userbot.reconnect() disconnects
         // the current instance and installs a new one, so a reference captured
         // before the loop would be permanently dead on the retry.
         const activeClient = await Userbot.getInstance();
+        usedClient = activeClient;
         return await raceStall(
           (touch) => activeClient.downloadMedia(media, {
             progressCallback: () => {
@@ -175,7 +189,11 @@ export async function downloadStories(
         console.warn(
           `[DownloadStories] ${stalled ? 'Download stalled' : 'Connection lost'} while downloading story ${storyId}. Reconnecting (attempt ${attempt}/${maxAttempts})...`,
         );
-        await replaceClient(`download story ${storyId}`);
+        // Another download may have replaced the client already, which is what
+        // broke this one. Replacing it again would break that one in turn.
+        if (stalled || (await Userbot.getInstance()) === usedClient) {
+          await replaceClient(`download story ${storyId}`);
+        }
         if (attempt === maxAttempts) throw err;
       }
     }
@@ -202,6 +220,15 @@ export async function downloadStories(
         storyItem.downloadStatus = 'skipped';
         storyItem.downloadSkippedReason = 'no_media';
         skippedStories.push(storyItem);
+        return;
+      }
+
+      const bytes = mediaBytes(storyItem.media);
+      if (bytes > MAX_DOWNLOAD_BYTES) {
+        console.warn(`[DownloadStories] Story ${storyItem.id} is too large to download (${bytes} bytes).`);
+        storyItem.downloadStatus = 'failed';
+        storyItem.downloadError = 'too_large';
+        failedStories.push(storyItem);
         return;
       }
 

@@ -1,11 +1,11 @@
 import { Userbot } from 'config/userbot';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import { isPhoneNumber } from './helpers';
 import bigInt, { BigInteger } from 'big-integer';
 
 type EntityResult = Api.TypeUser | Api.TypeChat;
 
-/** gramJS's own "nothing matches this id" answers from getEntity/getInputEntity. */
+/** The Telegram library's own "nothing matches this id" answers from getEntity/getInputEntity. */
 export function isEntityNotFoundError(err: unknown): boolean {
   const message = String((err as any)?.message ?? err ?? '');
   return (

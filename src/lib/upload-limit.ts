@@ -1,5 +1,5 @@
 import { BOT_API_ROOT } from 'config/env-config';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import type { MappedStoryItem } from 'types';
 
 /**

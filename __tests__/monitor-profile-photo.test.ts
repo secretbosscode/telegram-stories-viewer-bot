@@ -28,7 +28,7 @@ import { Userbot } from '../src/config/userbot';
 import { addMonitor, removeMonitor, db } from '../src/db';
 import { checkSingleMonitor } from '../src/services/monitor-service';
 import { listArchivedPhotos } from '../src/services/profile-photo-archive';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 test('sends profile photo when changed, archives history and reports deletions', async () => {

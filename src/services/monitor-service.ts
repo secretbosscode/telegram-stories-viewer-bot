@@ -1,5 +1,5 @@
 import fs from 'fs';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 import { Userbot } from '../config/userbot';
 import {
@@ -46,6 +46,8 @@ import { findUserById } from '../repositories/user-repository';
 import { isUserPremium } from 'services/premium-service';
 import { BOT_ADMIN_ID } from 'config/env-config';
 import { ensureStealthMode } from 'services/stealth-mode';
+import { isLiveStory, watchLiveStoryForMonitors } from 'services/live-stories';
+import { recordSeenByPoll, recordSeenByUpdate } from 'services/story-coverage';
 import {
   authorizeStarsMonitorRemoval,
   clearStarsMonitorRemovalAuthorization,
@@ -131,11 +133,18 @@ function withDeadline<T>(promise: Promise<T>, ms: number, label: string): Promis
 // in flight, or a late success plus the retry would send the story twice.
 const inFlightDeliveries = new Set<number>();
 
+// Real-time deliveries still running, by monitor. Unlike an abandoned hourly
+// delivery these are expected to finish soon, so other work waits for them.
+const realtimeDeliveries = new Map<number, Promise<void>>();
+
 async function deliverBounded(
   monitor: MonitorRow,
   snapshot: TargetSnapshot,
   label: string,
 ): Promise<void> {
+  while (realtimeDeliveries.has(monitor.id)) {
+    await realtimeDeliveries.get(monitor.id);
+  }
   if (inFlightDeliveries.has(monitor.id)) {
     console.warn(
       `[Monitor] Delivery of ${label} to ${monitor.telegram_id} from an earlier cycle is still in flight; skipping it this cycle.`,
@@ -263,7 +272,7 @@ function isPhoneLabel(label: string | null | undefined): boolean {
 }
 
 /**
- * Telegram (and gramJS) report a handle that no longer resolves with one of
+ * Telegram (and its client library) report a handle that no longer resolves with one of
  * these. Only then is a lookup by account id a sensible retry; a timeout,
  * flood wait or auth error must propagate rather than trigger a second
  * request against an already struggling connection.
@@ -1245,6 +1254,9 @@ async function fetchTargetSnapshot(
     client, peer, targetLabel, (response as any)?.stories?.stories ?? [], (pinnedResponse as any)?.stories ?? [],
   );
 
+  recordSeenByPoll(monitor.target_id, activeStories as any[]);
+  watchLiveStories(monitor, activeStories);
+
   let photos: any[] | null = null;
   if (includePhotos) {
     try {
@@ -1272,6 +1284,12 @@ async function fetchTargetSnapshot(
   return { client, activeStories, pinnedStories, photos };
 }
 
+function watchLiveStories(monitor: MonitorRow, stories: Api.TypeStoryItem[]): void {
+  for (const story of stories.filter(isLiveStory)) {
+    watchLiveStoryForMonitors(monitor.target_id, monitor.target_access_hash || '0', story.id);
+  }
+}
+
 function monitorTask(monitor: MonitorRow, language: string) {
   return {
     chatId: monitor.telegram_id,
@@ -1297,12 +1315,15 @@ async function deliverSnapshotToMonitor(
   const persistedActiveKeys = new Set(listSentStoryKeys(monitor.id, 'active'));
   const persistedPinnedKeys = new Set(listSentStoryKeys(monitor.id, 'pinned'));
 
+  // A story that is still live has nothing to download yet. live-stories
+  // delivers its recording once it ends.
   const newActive = activeStories.filter(
-    (story: any) => !persistedActiveKeys.has(storyKey(story)),
+    (story: any) => !persistedActiveKeys.has(storyKey(story)) && !isLiveStory(story),
   );
   const activeCandidateKeys = new Set(newActive.map(storyKey));
   const validPinned = pinnedStories.filter(
-    (story: any) => typeof story?.id === 'number' && typeof story?.date === 'number',
+    (story: any) =>
+      typeof story?.id === 'number' && typeof story?.date === 'number' && !isLiveStory(story),
   );
   // The active listing excludes expired deliveries, so a story delivered while
   // active and pinned by its author later would look new once its 24-hour
@@ -1523,4 +1544,135 @@ export async function checkSingleMonitor(
   } finally {
     updateMonitorChecked(id);
   }
+}
+
+/** Rows for one target whose subscribers may receive something right now. */
+function deliverableMonitors(targetId: string): MonitorRow[] {
+  return listAllMonitors().filter(
+    (monitor) =>
+      monitor.target_id === targetId &&
+      !hasBlockedBot(monitor.telegram_id) &&
+      isMonitorSubscriberEligible(monitor.telegram_id),
+  );
+}
+
+/**
+ * Delivers stories to one subscriber outside the hourly cycle. Waits for any
+ * delivery already running for the monitor, so that the sent-story records it
+ * writes are visible here and nothing goes out twice.
+ */
+async function deliverRealtime(
+  monitor: MonitorRow,
+  snapshot: TargetSnapshot,
+): Promise<void> {
+  const deadline = Date.now() + TARGET_CHECK_DEADLINE_MS;
+  while (inFlightDeliveries.has(monitor.id) || realtimeDeliveries.has(monitor.id)) {
+    if (Date.now() > deadline) {
+      throw new Error(`[Monitor] An earlier delivery for monitor ${monitor.id} is still running`);
+    }
+    await monitorSleep(250);
+  }
+  // Removed while waiting, for example by /unmonitor.
+  if (!getMonitor(monitor.id)) return;
+  let release!: () => void;
+  realtimeDeliveries.set(monitor.id, new Promise<void>((resolve) => { release = resolve; }));
+  inFlightDeliveries.add(monitor.id);
+  const delivery = deliverSnapshotToMonitor(monitor, snapshot).finally(() => {
+    inFlightDeliveries.delete(monitor.id);
+  });
+  delivery.catch(() => undefined);
+  try {
+    await withDeadline(
+      delivery,
+      TARGET_CHECK_DEADLINE_MS,
+      `[Monitor] Real-time delivery of ${formatMonitorTarget(monitor)} to ${monitor.telegram_id}`,
+    );
+  } finally {
+    // Released at the deadline too: from then on it is an abandoned delivery,
+    // which the hourly cycle skips instead of waiting for.
+    realtimeDeliveries.delete(monitor.id);
+    release();
+  }
+}
+
+/**
+ * Sends stories to every subscriber of a target who has not received them.
+ *
+ * @returns whether every subscriber has now received every story.
+ */
+async function deliverStoriesNow(
+  targetId: string,
+  active: Api.TypeStoryItem[],
+  pinned: Api.TypeStoryItem[],
+): Promise<boolean> {
+  const client = await Userbot.getInstance();
+  const stories = [...active, ...pinned];
+  const results = await Promise.all(
+    deliverableMonitors(targetId).map(async (monitor) => {
+      // Checked against every delivery ever made: an edit to an old story
+      // arrives as the same update as a new one.
+      const missing = () => {
+        const sent = new Set(listSentStoryKeysAmong(monitor.id, stories.map(storyKey)));
+        return (list: Api.TypeStoryItem[]) => list.filter((story) => !sent.has(storyKey(story)));
+      };
+      const unsent = missing();
+      if (unsent(stories).length === 0) return true;
+      try {
+        await deliverRealtime(monitor, {
+          client,
+          activeStories: unsent(active),
+          pinnedStories: unsent(pinned),
+          photos: null,
+        });
+      } catch (error) {
+        console.error(
+          `[Monitor] Real-time delivery to ${monitor.telegram_id} failed; the hourly check will retry:`,
+          error,
+        );
+      }
+      return missing()(stories).length === 0;
+    }),
+  );
+  return results.every(Boolean);
+}
+
+/**
+ * Handles a story update from the userbot's update stream. Telegram sends
+ * these only for some accounts; the hourly check still covers all of them.
+ */
+export async function handleMonitoredStoryUpdate(update: Api.UpdateStory): Promise<void> {
+  if (monitorStopped || !(update.peer instanceof Api.PeerUser)) return;
+  const targetId = String(update.peer.userId);
+  const monitors = deliverableMonitors(targetId);
+  if (monitors.length === 0) return;
+  if (update.story instanceof Api.StoryItemDeleted) return;
+
+  recordSeenByUpdate(targetId, update.story.id);
+  const lead = monitors.find((monitor) => monitor.target_access_hash) ?? monitors[0]!;
+  const label = formatMonitorTarget(lead);
+  const client = await Userbot.getInstance();
+  const { activeStories: resolved } = await recoverMonitorStories(
+    client, buildPeer(lead), label, [update.story], [],
+  );
+  const complete = resolved.filter(
+    (story): story is Api.StoryItem => story instanceof Api.StoryItem && Boolean(story.media),
+  );
+  watchLiveStories(lead, complete);
+
+  const now = Math.floor(Date.now() / 1000);
+  const ready = complete.filter((story) => !isLiveStory(story));
+  const active = ready.filter((story) => story.expireDate > now);
+  const pinned = ready.filter((story) => story.expireDate <= now && story.pinned);
+  if (active.length + pinned.length === 0) return;
+  console.log(`[Monitor] ${label}: story ${update.story.id} arrived as a real-time update.`);
+  await deliverStoriesNow(targetId, active, pinned);
+}
+
+/** Delivers the recording of an ended live story to a target's subscribers. */
+export async function deliverLiveRecording(
+  targetId: string,
+  story: Api.TypeStoryItem,
+): Promise<boolean> {
+  if (monitorStopped) return true;
+  return deliverStoriesNow(targetId, [story], []);
 }

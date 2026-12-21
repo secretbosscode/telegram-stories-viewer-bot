@@ -5,14 +5,22 @@ import { createEffect } from 'effector';
 import { bot, GLOBAL_STORIES_PAGE_SIZE } from 'index';
 import { timeout, sendTemporaryMessage, isValidStoryLink, getEntityWithTempContact } from 'lib';
 import { UserInfo, NotifyAdminParams } from 'types';
-import { Api } from 'telegram';
-import { FloodWaitError } from 'telegram/errors';
-import { isDevEnv } from 'config/env-config';
+import { Api } from 'teleproto';
+import { FloodWaitError } from 'teleproto/errors';
+import { BOT_ADMIN_ID, isDevEnv } from 'config/env-config';
 import { notifyAdmin } from 'controllers/send-message';
 import { t } from 'lib/i18n';
 import { ensureStealthMode } from 'services/stealth-mode';
+import { handleRequestedLiveStories, isLiveStory } from 'services/live-stories';
+import { isStarsMode } from 'services/stars-payment';
 import { collectStoriesFromAllStories, mergeStoriesWithHiddenCache } from 'services/hidden-story-cache';
 
+
+/** Whether this requester receives stories without buying them first. */
+function deliversWithoutPayment(task: UserInfo): boolean {
+  const requesterId = String(task.user?.id ?? task.chatId);
+  return !isStarsMode() || Boolean(task.isPremium) || requesterId === String(BOT_ADMIN_ID);
+}
 
 // =========================================================================
 // Fetch stories from the global feed
@@ -119,7 +127,12 @@ export const getAllStoriesFx = createEffect(async (task: UserInfo) => {
       client.invoke(new Api.stories.GetPinnedStories({ peer: entity }))
     ]);
 
-    const activeStories: Api.TypeStoryItem[] = activeResult.stories?.stories || [];
+    const currentStories: Api.TypeStoryItem[] = activeResult.stories?.stories || [];
+    const liveStoryNotified = await handleRequestedLiveStories(
+      task, entity, currentStories, deliversWithoutPayment(task),
+    );
+    // A live story has nothing to deliver yet, so it must not be offered for sale.
+    const activeStories = currentStories.filter((story) => !isLiveStory(story));
     let pinnedStories: Api.TypeStoryItem[] = pinnedResult?.stories || [];
 
     if (activeStories.length > 0 && pinnedStories.length > 0) {
@@ -165,7 +178,7 @@ export const getAllStoriesFx = createEffect(async (task: UserInfo) => {
     
     // The "No stories found" and "Completed" logic is now handled in `send-stories.ts`.
     // This effect's only job is to return the data it found.
-    return { activeStories, pinnedStories };
+    return { activeStories, pinnedStories, liveStoryNotified };
 
   } catch (error: any) {
     console.error(`[GetStories] Error in getAllStoriesFx for task ${task.link}:`, error);
@@ -290,6 +303,10 @@ export const getParticularStoryFx = createEffect(async (task: UserInfo) => {
 
     if (storyData.stories.length === 0) {
       return t(task.locale, 'stories.storyNotFound', { id: storyId, user: usernameOrChannelId });
+    }
+
+    if (await handleRequestedLiveStories(task, entity, storyData.stories, deliversWithoutPayment(task))) {
+      return { activeStories: [], pinnedStories: [], liveStoryNotified: true };
     }
 
     return {

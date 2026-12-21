@@ -14,7 +14,7 @@ jest.mock('lib/i18n', () => ({ t: (_l: string, key: string) => key }));
 import { Userbot } from '../src/config/userbot';
 import { addMonitor, removeMonitor, db } from '../src/db';
 import { checkSingleMonitor } from '../src/services/monitor-service';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 const TARGET = '555001';

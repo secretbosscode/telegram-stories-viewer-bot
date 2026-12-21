@@ -20,10 +20,10 @@ class FakeTelegramClient {
     }
   }
   async sendMessage() {}
-  async disconnect() {}
+  async destroy() {}
 }
 
-jest.mock('telegram', () => ({ TelegramClient: FakeTelegramClient }));
+jest.mock('teleproto', () => ({ TelegramClient: FakeTelegramClient }));
 
 import { initUserbot, Userbot } from '../src/config/userbot';
 

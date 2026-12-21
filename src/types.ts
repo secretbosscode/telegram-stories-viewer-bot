@@ -1,6 +1,6 @@
 // src/types.ts
 
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import { User } from 'telegraf/typings/core/types/typegram';
 
 // UserInfo: The task info passed around the bot queue
@@ -95,6 +95,8 @@ export interface SendStoriesFxParams {
   globalStories?: Api.TypeStoryItem[];
   globalStoryOwnersById?: Record<number, Api.TypeEntityLike>;
   particularStory?: Api.TypeStoryItem;
+  /** The requester was already told that a story is still live. */
+  liveStoryNotified?: boolean;
   task: UserInfo;
 }
 

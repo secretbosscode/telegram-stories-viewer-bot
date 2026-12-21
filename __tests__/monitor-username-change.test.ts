@@ -68,7 +68,7 @@ import {
 import { isUserPremium } from '../src/services/premium-service';
 import { t } from '../src/lib/i18n';
 import { bot } from '../src/index';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 import bigInt from 'big-integer';
 
 test('updates username using access hash when username changes', async () => {

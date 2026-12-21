@@ -1,7 +1,7 @@
 import { Userbot } from 'config/userbot';
 import { bot } from 'index';
 import { Markup } from 'telegraf';
-import { Api } from 'telegram';
+import { Api } from 'teleproto';
 
 import { t } from 'lib/i18n';
 import { MappedStoryItem, StorySourceContext, UserInfo } from 'types';
