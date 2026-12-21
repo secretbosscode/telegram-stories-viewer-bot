@@ -73,7 +73,7 @@ it('uses contacts.ResolvePhone for phone numbers', async () => {
 
   const result = await getEntityWithTempContact(phone);
 
-  expect(invoke.mock.calls[0][0]).toBeInstanceOf(Api.contacts.ResolvePhone);
+  expect(invoke.mock.calls[0]![0]).toBeInstanceOf(Api.contacts.ResolvePhone);
   expect(result).toBe(user);
 });
 

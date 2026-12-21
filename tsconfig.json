@@ -9,7 +9,9 @@
     "noImplicitAny": true,
     "esModuleInterop": true,
     "resolveJsonModule": true,
-    "strictPropertyInitialization": false,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
     "baseUrl": "./src", // Crucial: resolves non-relative imports from 'src'
     "paths": {
       "config/*": ["config/*"],

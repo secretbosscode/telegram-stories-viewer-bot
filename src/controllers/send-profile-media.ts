@@ -46,7 +46,7 @@ async function sendArchivedDeletedPhotos(
       t(locale, 'profile.archivedDeleted', { count: rows.length, user: input }),
     );
     if (rows.length === 1) {
-      const only = rows[0];
+      const only = rows[0]!;
       if (only.is_video) await bot.telegram.sendVideo(chatId, { source: only.file_path! });
       else await bot.telegram.sendPhoto(chatId, { source: only.file_path! });
     } else {
@@ -153,7 +153,7 @@ export async function sendProfileMedia(
         try {
           if (album.length === 1) {
             // A media group needs 2-10 items.
-            const only = album[0];
+            const only = album[0]!;
             if (only.type === 'photo') {
               await bot.telegram.sendPhoto(chatId, only.media);
             } else {

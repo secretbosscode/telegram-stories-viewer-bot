@@ -304,9 +304,9 @@ export async function getBtcPriceUsd(): Promise<number> {
 
   const prices: number[] = [];
   for (let i = 0; i < requests.length; i++) {
-    const res = requests[i];
+    const res = requests[i]!;
     if (res.status === 'fulfilled') {
-      const val = endpoints[i].parse(res.value);
+      const val = endpoints[i]!.parse(res.value);
       if (!isNaN(val)) prices.push(val);
     }
   }
@@ -348,25 +348,29 @@ async function queryAddressBalance(address: string): Promise<number> {
   const results = await Promise.allSettled(urls.map((u) => fetchJson(u)));
   const amounts: number[] = [];
 
-  if (results[0].status === 'fulfilled') {
-    const v = results[0].value;
+  const r0 = results[0]!;
+  if (r0.status === 'fulfilled') {
+    const v = r0.value;
     const total =
       v.chain_stats?.funded_txo_sum + v.mempool_stats?.funded_txo_sum;
     if (typeof total === 'number') amounts.push(total / 1e8);
   }
-  if (results[1].status === 'fulfilled') {
-    const v = results[1].value;
+  const r1 = results[1]!;
+  if (r1.status === 'fulfilled') {
+    const v = r1.value;
     const total =
       v.chain_stats?.funded_txo_sum + v.mempool_stats?.funded_txo_sum;
     if (typeof total === 'number') amounts.push(total / 1e8);
   }
-  if (results[2].status === 'fulfilled') {
-    const v = results[2].value;
+  const r2 = results[2]!;
+  if (r2.status === 'fulfilled') {
+    const v = r2.value;
     const bal = v.total_received ?? v.balance ?? v.final_balance;
     if (typeof bal === 'number') amounts.push(bal / 1e8);
   }
-  if (results[3].status === 'fulfilled') {
-    const v = results[3].value;
+  const r3 = results[3]!;
+  if (r3.status === 'fulfilled') {
+    const v = r3.value;
     const bal =
       v.data?.confirmed_balance ?? v.data?.confirmed ?? v.data?.balance;
     if (typeof bal === 'string') amounts.push(Number(bal));

@@ -16,7 +16,7 @@ function ensureDir() {
 
 function timestamp(): string {
   const iso = new Date().toISOString();
-  return iso.replace(/[:]/g, '-').split('.')[0];
+  return iso.replace(/[:]/g, '-').split('.')[0]!;
 }
 
 function cleanupOldBackups() {
@@ -32,7 +32,7 @@ function cleanupOldBackups() {
   const keep = KEEP_DAYS * 2; // two backups per day
   for (let i = keep; i < files.length; i += 1) {
     try {
-      fs.unlinkSync(path.join(BACKUP_DIR, files[i].name));
+      fs.unlinkSync(path.join(BACKUP_DIR, files[i]!.name));
     } catch {}
   }
 }

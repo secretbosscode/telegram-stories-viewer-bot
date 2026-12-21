@@ -44,8 +44,8 @@ const locales: Record<string, Record<string, string>> = Object.fromEntries(
 export function t(locale: string | undefined, key: string, vars: Record<string, string | number> = {}): string {
   const normalized = (locale || '').toLowerCase().split(/[_-]/)[0];
   const lang = normalized && locales[normalized] ? normalized : 'en';
-  const fallback = locales['en'][key] || key;
-  let text = locales[lang][key] || fallback;
+  const fallback = locales['en']![key] || key;
+  let text = locales[lang]![key] || fallback;
   for (const [k, v] of Object.entries(vars)) {
     text = text.replace(new RegExp(`{{${k}}}`, 'g'), String(v));
   }

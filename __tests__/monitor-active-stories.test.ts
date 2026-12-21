@@ -218,7 +218,7 @@ test('recovers a skipped story by ID and records only confirmed delivery', async
     await checkSingleMonitor(row.id);
     const lookups = invoke.mock.calls.map(([q]) => q).filter(q => q instanceof Api.stories.GetStoriesByID);
     expect(lookups).toHaveLength(1);
-    expect(lookups[0].id).toEqual([41]);
+    expect(lookups[0]!.id).toEqual([41]);
     expect(sender.mock.calls[0][0].stories).toEqual([
       expect.objectContaining({ id: 41, mediaType: 'photo' }),
     ]);

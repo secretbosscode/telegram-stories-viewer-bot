@@ -65,7 +65,7 @@ test('a legacy NOT NULL on monitors.target_username is dropped without losing ro
   const column = info.find((c) => c.name === 'target_username');
   expect(Number(column.notnull)).toBe(0);
 
-  const row = db.listMonitors('legacy-user')[0];
+  const row = db.listMonitors('legacy-user')[0]!;
   expect(row).toBeDefined();
   expect(row.target_username).toBe('oldhandle');
   expect(row.target_access_hash).toBe('99');
