@@ -27,18 +27,15 @@ Logs are available with `docker logs ghost-stories-bot` and in the file selected
 
 ## Files over 50 MB
 
-Telegram's hosted Bot API refuses uploads over 50 MB, so the bot sends a link to those stories instead. A [self-hosted Bot API server](https://github.com/tdlib/telegram-bot-api) raises the limit to 2000 MB. It is off by default. To turn it on, add these lines to `.env` and run `docker compose up -d`:
+Telegram's hosted Bot API refuses uploads over 50 MB. The image therefore includes Telegram's own [Bot API server](https://github.com/tdlib/telegram-bot-api), which has no such limit, and runs it inside the bot's container. It needs no setup: it reuses `USERBOT_API_ID` and `USERBOT_API_HASH`, keeps its state in `/data/bot-api`, and listens only inside the container.
 
-```bash
-COMPOSE_PROFILES=large-files
-BOT_API_ROOT=http://telegram-bot-api:8081
-```
+Files up to 300 MB are sent as files, and larger ones as links. Files are held in memory while they are sent, so raise `MAX_FILE_MB` (up to 2000) only if the container has the RAM for it.
 
-The server reuses `USERBOT_API_ID` and `USERBOT_API_HASH`. If you do not use the compose file, run `aiogram/telegram-bot-api` yourself with `TELEGRAM_LOCAL=1` on a network the bot can reach, and do not publish its port: it speaks plain HTTP.
+On each start the bot checks that the local server can log it in. If it can, the bot logs out of the hosted API once, which Telegram requires for the move. If it cannot, the bot uses the hosted API and sends links for large files.
 
-On the first start the bot waits for the server, then logs out of Telegram's hosted Bot API, which Telegram requires for the move. To go back, clear both settings. Telegram blocks logging in to the hosted API for 10 minutes after that logout, so going back sooner makes the bot restart until the time is up.
+To turn the local server off, set `LOCAL_BOT_API=false`. Telegram blocks logging in to the hosted API for 10 minutes after the logout, so switching back sooner, or going back to an older image, makes the bot restart until the time is up.
 
-Files are held in memory while they are sent, so give the bot container enough RAM for the largest stories you expect.
+To use a server you run yourself, set `BOT_API_ROOT` to its URL. It must run in `--local` mode.
 
 ## Telegram Stars payments
 
@@ -113,7 +110,9 @@ An administrator with an existing BTC configuration can select the legacy provid
 | `USERBOT_PASSWORD` | optional | Two-factor authentication password for the userbot account. |
 | `USERBOT_PHONE_CODE` | first login only | Login code for the initial userbot session. |
 | `BOT_ADMIN_ID` | yes | Telegram ID of the bot administrator. |
-| `BOT_API_ROOT` | optional | Base URL of a self-hosted Bot API server. Raises the upload limit from 50 MB to 2000 MB. |
+| `LOCAL_BOT_API` | optional | Set to `false` to stop using the built-in Bot API server. Files over 50 MB are then sent as links. |
+| `MAX_FILE_MB` | optional | Largest file to send when a local Bot API server is in use; defaults to 300, at most 2000. |
+| `BOT_API_ROOT` | optional | Base URL of a Bot API server you run yourself, used instead of the built-in one. |
 | `BTC_WALLET_ADDRESS` | optional legacy | Fixed address for legacy BTC Premium mode. |
 | `BTC_XPUB` | optional legacy | Extended public key for legacy BTC mode. |
 | `BTC_YPUB` | optional legacy | Extended public key in YPUB format. |

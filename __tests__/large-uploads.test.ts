@@ -21,7 +21,7 @@ const makeVideo = (id: number, bufferSize: number): any => ({
 /** Loads the senders as they behave with, or without, a self-hosted server. */
 function load(root: string) {
   jest.resetModules();
-  jest.doMock('config/env-config', () => ({ BOT_ADMIN_ID: 0, BOT_API_ROOT: root }));
+  jest.doMock('config/env-config', () => ({ BOT_ADMIN_ID: 0, BOT_API_ROOT: root, MAX_FILE_MB: 300 }));
   jest.doMock('index', () => ({ bot: { telegram }, GLOBAL_STORIES_PAGE_SIZE: 50 }));
   jest.doMock('lib', () => ({
     chunkMediafiles: (jest.requireActual('../src/lib/helpers') as any).chunkMediafiles,

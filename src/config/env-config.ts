@@ -31,6 +31,9 @@ export const BOT_API_ROOT = (process.env.BOT_API_ROOT || parsed?.BOT_API_ROOT ||
   .trim()
   .replace(/\/+$/, '');
 
+/** Largest file, in MB, to send through a self-hosted Bot API server. */
+export const MAX_FILE_MB = Number(process.env.MAX_FILE_MB || parsed?.MAX_FILE_MB) || 300;
+
 /** Telegram id of bot admin */
 export const BOT_ADMIN_ID = Number(getEnvVar('BOT_ADMIN_ID'));
 
