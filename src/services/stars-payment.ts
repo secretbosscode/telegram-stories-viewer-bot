@@ -5,6 +5,7 @@ import { enqueueDownloadFx } from 'db/effects';
 import { BOT_ADMIN_ID, BTC_CONFIGURED } from 'config/env-config';
 import { IContextBot } from 'config/context-interface';
 import { t } from 'lib/i18n';
+import { buildStoryPreview } from 'services/story-preview';
 import { SendStoriesFxParams, UserInfo } from 'types';
 
 export type PaymentMode = 'stars' | 'btc';
@@ -401,6 +402,29 @@ async function retryOrphanCharges(): Promise<void> {
   }
 }
 
+/**
+ * Sends the offer text as the caption of a blurred preview image. Returns false
+ * when there is nothing to show or Telegram refused it, so the caller can fall
+ * back to plain text: a missing preview must never block the offer.
+ */
+async function sendOfferPreview(
+  chatId: string,
+  params: SendStoriesFxParams,
+  caption: string,
+): Promise<boolean> {
+  try {
+    const stories = [...(params.activeStories ?? []), ...(params.pinnedStories ?? [])];
+    if (params.particularStory) stories.push(params.particularStory);
+    const preview = buildStoryPreview(stories);
+    if (!preview) return false;
+    await botInstance!.telegram.sendPhoto(chatId, { source: preview }, { caption });
+    return true;
+  } catch (error) {
+    console.warn('[Stars] Could not send the offer preview; sending text only:', error);
+    return false;
+  }
+}
+
 export async function maybeOfferStoryUnlock(params: SendStoriesFxParams): Promise<boolean> {
   if (!isPayableRequest(params)) return false;
   if (!botInstance) throw new Error('Stars payment service has not been registered');
@@ -409,16 +433,19 @@ export async function maybeOfferStoryUnlock(params: SendStoriesFxParams): Promis
   const bundle = createBundle(params, storyIds);
   const plural = bundle.result_count === 1 ? '' : 's';
 
-  await botInstance.telegram.sendMessage(
-    bundle.chat_id,
-    t(bundle.locale, 'stars.resultsFound', {
-      count: bundle.result_count,
-      plural,
-      target: bundle.target,
-      price: bundle.price_stars,
-    }),
-    { link_preview_options: { is_disabled: true } },
-  );
+  const offerText = t(bundle.locale, 'stars.resultsFound', {
+    count: bundle.result_count,
+    plural,
+    target: bundle.target,
+    price: bundle.price_stars,
+  });
+  if (!(await sendOfferPreview(bundle.chat_id, params, offerText))) {
+    await botInstance.telegram.sendMessage(
+      bundle.chat_id,
+      offerText,
+      { link_preview_options: { is_disabled: true } },
+    );
+  }
 
   await callBotApi('sendInvoice', {
     chat_id: bundle.chat_id,

@@ -7,10 +7,11 @@ const reconnect = jest.fn(async () => undefined);
 jest.mock('../src/config/userbot', () => ({
   Userbot: { getInstance: jest.fn(), reconnect },
 }));
+jest.mock('../src/config/env-config', () => ({ BOT_API_ROOT: '' }));
 jest.mock('../src/services/stealth-mode', () => ({ ensureStealthMode: jest.fn(async () => false) }));
 
 import { Userbot } from '../src/config/userbot';
-import { downloadStories } from '../src/controllers/download-stories';
+import { downloadBudgetMs, downloadStories } from '../src/controllers/download-stories';
 
 test('a download that never completes fails that story instead of hanging the batch', async () => {
   const downloadMedia = jest.fn(() => new Promise<Buffer>(() => undefined)); // never settles
@@ -80,4 +81,46 @@ test('a recording too large to hold in memory is reported as failed, not downloa
   const result = await downloadStories(stories, 'active');
   expect(downloadMedia).not.toHaveBeenCalled();
   expect(result.failed.map((story) => story.id)).toEqual([8]);
+});
+
+test('a slow download that keeps receiving data is not cut off', async () => {
+  reconnect.mockClear();
+  // Runs for ~150 ms against a 40 ms limit, with data every 15 ms.
+  const downloadMedia = jest.fn(async (_media: any, { progressCallback }: any) => {
+    for (let i = 0; i < 10; i += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 15));
+      progressCallback();
+    }
+    return Buffer.from('large');
+  });
+  (Userbot.getInstance as any).mockResolvedValue({ downloadMedia });
+  const onProgress = jest.fn();
+
+  const result = await downloadStories([{ id: 3, media: {}, mediaType: 'video' }] as any, 'pinned', onProgress);
+
+  expect(result.successCount).toBe(1);
+  expect(downloadMedia).toHaveBeenCalledTimes(1);
+  expect(reconnect).not.toHaveBeenCalled();
+  expect(onProgress).toHaveBeenCalledTimes(11);
+});
+
+test('the download budget grows with file size, within bounds', () => {
+  const story = (mb: number) => ({ media: { document: { size: mb * 1024 * 1024 } } }) as any;
+  expect(downloadBudgetMs([{ media: {} } as any, story(10)])).toBe(5 * 60 * 1000);
+  expect(downloadBudgetMs([story(100)])).toBeCloseTo(409_600);
+  expect(downloadBudgetMs([story(1500)])).toBe(9 * 60 * 1000);
+});
+
+test('a download broken by another one replacing the client retries without replacing it again', async () => {
+  reconnect.mockClear();
+  const first = { downloadMedia: jest.fn(async () => { throw new Error('Disconnected from dc 2'); }) };
+  const second = { downloadMedia: jest.fn(async () => Buffer.from('ok')) };
+  (Userbot.getInstance as any)
+    .mockReset()
+    .mockResolvedValueOnce(first)
+    .mockResolvedValueOnce(first)
+    .mockResolvedValue(second);
+  const result = await downloadStories([{ id: 5, media: {}, mediaType: 'video' }] as any, 'active');
+  expect(result.successCount).toBe(1);
+  expect(reconnect).not.toHaveBeenCalled();
 });

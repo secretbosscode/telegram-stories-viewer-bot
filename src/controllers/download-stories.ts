@@ -5,23 +5,26 @@ import { Api } from 'teleproto';
 import pLimit from 'p-limit'; // Ensure: npm install p-limit (if not already)
 import { ensureStealthMode } from 'services/stealth-mode';
 import { isNotConnectedError } from 'lib/telegram-retry';
+import { MAX_UPLOAD_MB } from 'lib/upload-limit';
 
 // --- Configuration for Concurrency ---
 // If you get FLOOD_WAIT errors from Telegram, lower this.
 const DOWNLOAD_CONCURRENCY_LIMIT = 3;
 const limit = pLimit(DOWNLOAD_CONCURRENCY_LIMIT);
 
-// Upper bound for a single story download. A transfer can hang without
-// ever rejecting after "Connection closed while receiving data" on an exported
+// Longest a single story download may go without receiving data. A transfer
+// can hang without ever rejecting after "Connection closed while receiving data" on an exported
 // data-centre sender; in production that froze the whole monitor loop behind
 // one story (Sep 4: 08:37 until the next restart; Sep 5: 19:01 until redeploy).
-// Stories are at most ~50 MB and a 12 MB video took ~25 s in the logs, so three
-// minutes is generous. Overridable for tests and slow links.
+// A 12 MB video took ~25 s in the logs, so a fixed limit would cut off large
+// files mid-transfer. The timer restarts whenever a chunk arrives: it measures
+// silence, not total time. Overridable for tests and slow links.
 export const DOWNLOAD_TIMEOUT_MS = Number(process.env.STORY_DOWNLOAD_TIMEOUT_MS) || 3 * 60 * 1000;
 
 // A download is held in memory, and the recording of a long live story could
-// exhaust it. Ordinary stories stay far below this; above it, callers send a link.
-const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024;
+// exhaust it. Ordinary stories stay far below 300 MB; above the limit, callers send
+// a link. A self-hosted Bot API server raises the limit to what it can upload.
+const MAX_DOWNLOAD_BYTES = Math.max(300, MAX_UPLOAD_MB) * 1024 * 1024;
 
 function mediaBytes(media: Api.TypeMessageMedia): number {
   return 'document' in media && media.document && 'size' in media.document
@@ -31,7 +34,7 @@ function mediaBytes(media: Api.TypeMessageMedia): number {
 
 class DownloadTimeoutError extends Error {
   constructor(storyId: number, ms: number) {
-    super(`Download of story ${storyId} timed out after ${Math.round(ms / 1000)}s`);
+    super(`Download of story ${storyId} timed out after ${Math.round(ms / 1000)}s without data`);
     this.name = 'DownloadTimeoutError';
   }
 }
@@ -50,6 +53,48 @@ function raceTimeout<T>(promise: Promise<T>, ms: number, onTimeout: () => Error)
   return Promise.race([promise, deadline]).finally(() => {
     if (timer) clearTimeout(timer);
   }) as Promise<T>;
+}
+
+/** Like raceTimeout, but each call to `touch` restarts the timer. */
+function raceStall<T>(
+  start: (touch: () => void) => Promise<T>,
+  ms: number,
+  onStall: () => Error,
+): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  let settled = false;
+  return new Promise<T>((resolve, reject) => {
+    const touch = () => {
+      // A transfer that was given up on can still deliver chunks.
+      if (settled) return;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => reject(onStall()), ms);
+      timer.unref?.();
+    };
+    touch();
+    start(touch).then(resolve, reject);
+  }).finally(() => {
+    settled = true;
+    if (timer) clearTimeout(timer);
+  });
+}
+
+const MIN_DOWNLOAD_BUDGET_MS = 5 * 60 * 1000;
+// Below the queue's 10-minute limit, so the download gives up first.
+const MAX_DOWNLOAD_BUDGET_MS = 9 * 60 * 1000;
+// Half the rate seen in the logs (12 MB in ~25 s).
+const ASSUMED_BYTES_PER_MS = 256;
+
+/** Overall time to allow for downloading `stories`, based on their size. */
+export function downloadBudgetMs(stories: StoriesModel): number {
+  const bytes = stories.reduce((total, story) => {
+    const document = (story.media as Api.MessageMediaDocument | undefined)?.document;
+    return total + Number((document as Api.Document | undefined)?.size ?? 0);
+  }, 0);
+  return Math.min(
+    MAX_DOWNLOAD_BUDGET_MS,
+    Math.max(MIN_DOWNLOAD_BUDGET_MS, bytes / ASSUMED_BYTES_PER_MS),
+  );
 }
 
 /**
@@ -89,7 +134,8 @@ import { DownloadStoriesResult, MappedStoryItem, StoriesModel } from 'types'; //
 export async function downloadStories(
   stories: StoriesModel, // Already MappedStoryItem[]
   storiesType: 'active' | 'pinned' | 'archived',
-  onProgress?: (story: MappedStoryItem) => void,
+  /** Called whenever data arrives, and once more when a story completes. */
+  onProgress?: () => void,
   signal?: AbortSignal,
 ): Promise<DownloadStoriesResult> {
   if (!stories || stories.length === 0) {
@@ -111,13 +157,20 @@ export async function downloadStories(
     const maxAttempts = 2;
     let lastError: unknown;
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let usedClient: unknown;
       try {
         // Resolve the client on every attempt. Userbot.reconnect() disconnects
         // the current instance and installs a new one, so a reference captured
         // before the loop would be permanently dead on the retry.
         const activeClient = await Userbot.getInstance();
-        return await raceTimeout(
-          activeClient.downloadMedia(media),
+        usedClient = activeClient;
+        return await raceStall(
+          (touch) => activeClient.downloadMedia(media, {
+            progressCallback: () => {
+              touch();
+              onProgress?.();
+            },
+          }),
           DOWNLOAD_TIMEOUT_MS,
           () => new DownloadTimeoutError(storyId, DOWNLOAD_TIMEOUT_MS),
         );
@@ -136,7 +189,11 @@ export async function downloadStories(
         console.warn(
           `[DownloadStories] ${stalled ? 'Download stalled' : 'Connection lost'} while downloading story ${storyId}. Reconnecting (attempt ${attempt}/${maxAttempts})...`,
         );
-        await replaceClient(`download story ${storyId}`);
+        // Another download may have replaced the client already, which is what
+        // broke this one. Replacing it again would break that one in turn.
+        if (stalled || (await Userbot.getInstance()) === usedClient) {
+          await replaceClient(`download story ${storyId}`);
+        }
         if (attempt === maxAttempts) throw err;
       }
     }
@@ -191,7 +248,7 @@ export async function downloadStories(
           storyItem.downloadStatus = 'success';
           storyItem.downloadError = undefined;
           console.log(`[DownloadStories] Downloaded story ID ${storyItem.id} (${storiesType}), Type: ${storyItem.mediaType}, Size: ${storyItem.bufferSize} MB.`);
-          onProgress?.(storyItem);
+          onProgress?.();
           successfulDownloads++;
         } else {
           console.log(`[DownloadStories] Story ID ${storyItem.id} (${storiesType}): Empty or invalid buffer.`);

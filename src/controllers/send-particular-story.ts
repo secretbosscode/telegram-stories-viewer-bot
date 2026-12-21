@@ -3,6 +3,7 @@
 import { bot } from 'index';
 import { t } from 'lib/i18n';
 import { sendTemporaryMessage } from 'lib';
+import { videoDetails } from 'lib/upload-limit';
 import { SendParticularStoryArgs, MappedStoryItem, NotifyAdminParams } from 'types';
 import { downloadStories, mapStories } from 'controllers/download-stories';
 import { notifyAdmin } from 'controllers/send-message';
@@ -66,7 +67,7 @@ export async function sendParticularStory({
     if (singleStory.mediaType === 'photo') {
       await bot.telegram.sendPhoto(task.chatId, media, extra);
     } else {
-      await bot.telegram.sendVideo(task.chatId, media, extra);
+      await bot.telegram.sendVideo(task.chatId, media, { ...extra, ...videoDetails(singleStory) });
     }
 
     notifyAdmin({

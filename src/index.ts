@@ -25,7 +25,7 @@ console.log('Global error handlers have been attached.');
 import './config/setup-logs';
 
 import { IContextBot } from 'config/context-interface';
-import { BOT_ADMIN_ID, BOT_TOKEN, LOG_FILE } from 'config/env-config';
+import { BOT_ADMIN_ID, BOT_API_ROOT, BOT_TOKEN, LOG_FILE } from 'config/env-config';
 import { initUserbot } from 'config/userbot';
 import { startLiveStoryPolling, stopLiveStoryPolling } from 'services/live-stories';
 import { getStoryCoverage, startCoverage } from 'services/story-coverage';
@@ -94,6 +94,7 @@ import {
 } from './services/btc-payment';
 import { isStarsMode } from './services/stars-payment';
 import { getStatusText } from './services/admin-stats';
+import { prepareBotApiServer } from './services/bot-api-server';
 import { scheduleDatabaseBackups } from './services/backup-service';
 import { handleUpgrade } from 'controllers/upgrade';
 import { handlePremium } from 'controllers/premium';
@@ -119,7 +120,10 @@ import {
   flushQueueFx,
 } from './db/effects';
 
-export const bot = new Telegraf<IContextBot>(BOT_TOKEN!);
+export const bot = new Telegraf<IContextBot>(
+  BOT_TOKEN!,
+  BOT_API_ROOT ? { telegram: { apiRoot: BOT_API_ROOT } } : {},
+);
 // NOTE: setBotInstance() registers the Stars payment and command-surface
 // middleware. It is deliberately called *after* the block/suspension guards
 // below (see "Stars surface registration" further down) so that banned,
@@ -1408,6 +1412,9 @@ bot.on('text', async (ctx) => {
 async function startApp() {
   console.log('[App] Initializing...');
   resetStuckJobs();
+  // Before anything sends a message: moving to another Bot API server logs the
+  // bot out of the old one.
+  await prepareBotApiServer();
   await initUserbot();
   // FIX: Clarified the log message for consistency.
   console.log('[App] Kicking off initial queue processing...');

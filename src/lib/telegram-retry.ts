@@ -1,12 +1,16 @@
 export function isNoWorkersError(err: unknown): boolean {
   const code = (err as any)?.code;
   const msg = (err as any)?.errorMessage || (err as any)?.message;
-  return code === -500 && typeof msg === 'string' && msg.includes('No workers running');
+  return Math.abs(code) === 500 && typeof msg === 'string' && msg.includes('No workers running');
 }
 
+/** The connection was lost, or the client was replaced while a request was running. */
 export function isNotConnectedError(err: unknown): boolean {
   const msg = (err as any)?.errorMessage || (err as any)?.message;
-  return typeof msg === 'string' && msg.includes('Not connected');
+  return (
+    typeof msg === 'string' &&
+    /not connected|disconnected|connection to dc \d+ (was lost|closed)|network is closed/i.test(msg)
+  );
 }
 
 function sleep(ms: number): Promise<void> {

@@ -9,6 +9,7 @@ import {
   withTelegramRetry,
   wrapClientWithRetry,
   isNoWorkersError,
+  isNotConnectedError,
 } from 'lib/telegram-retry';
 import { t } from 'lib/i18n';
 
@@ -213,7 +214,7 @@ export class Userbot {
       }
       console.error('[Userbot] Connection check failed:', err);
       Userbot.markUnhealthy();
-      recordTimeoutError(err);
+      recordTimeoutError(isNotConnectedError(err) ? asConnectionFailure(err, 'Probe') : err);
       try {
         await withTimeout(
           Userbot.reconnect('connection check'),

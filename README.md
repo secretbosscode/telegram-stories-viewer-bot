@@ -25,6 +25,21 @@ The compose file sets `stdin_open: true` and `tty: true` so the first userbot lo
 
 Logs are available with `docker logs ghost-stories-bot` and in the file selected by `LOG_FILE`. When `DEBUG_LOG` is enabled, console output is also mirrored to `/data/debug.log`.
 
+## Files over 50 MB
+
+Telegram's hosted Bot API refuses uploads over 50 MB, so the bot sends a link to those stories instead. A [self-hosted Bot API server](https://github.com/tdlib/telegram-bot-api) raises the limit to 2000 MB. It is off by default. To turn it on, add these lines to `.env` and run `docker compose up -d`:
+
+```bash
+COMPOSE_PROFILES=large-files
+BOT_API_ROOT=http://telegram-bot-api:8081
+```
+
+The server reuses `USERBOT_API_ID` and `USERBOT_API_HASH`. If you do not use the compose file, run `aiogram/telegram-bot-api` yourself with `TELEGRAM_LOCAL=1` on a network the bot can reach, and do not publish its port: it speaks plain HTTP.
+
+On the first start the bot waits for the server, then logs out of Telegram's hosted Bot API, which Telegram requires for the move. To go back, clear both settings. Telegram blocks logging in to the hosted API for 10 minutes after that logout, so going back sooner makes the bot restart until the time is up.
+
+Files are held in memory while they are sent, so give the bot container enough RAM for the largest stories you expect.
+
 ## Telegram Stars payments
 
 The normal production mode uses Telegram Stars to sell verified result bundles:
@@ -32,7 +47,7 @@ The normal production mode uses Telegram Stars to sell verified result bundles:
 1. A user searches for a profile or story as usual.
 2. The bot checks for results for free.
 3. When no results exist, the user is told that nothing was found and no invoice is created.
-4. When results exist, the bot shows the result count and offers a native Telegram Stars invoice.
+4. When results exist, the bot shows the result count with blurred previews of up to nine stories and offers a native Telegram Stars invoice.
 5. After Telegram confirms payment, the bot automatically delivers the exact story IDs included in the offer.
 6. Delivery retries survive restarts. If the purchased bundle becomes impossible to deliver, the bot automatically issues a full Stars refund.
 
@@ -98,6 +113,7 @@ An administrator with an existing BTC configuration can select the legacy provid
 | `USERBOT_PASSWORD` | optional | Two-factor authentication password for the userbot account. |
 | `USERBOT_PHONE_CODE` | first login only | Login code for the initial userbot session. |
 | `BOT_ADMIN_ID` | yes | Telegram ID of the bot administrator. |
+| `BOT_API_ROOT` | optional | Base URL of a self-hosted Bot API server. Raises the upload limit from 50 MB to 2000 MB. |
 | `BTC_WALLET_ADDRESS` | optional legacy | Fixed address for legacy BTC Premium mode. |
 | `BTC_XPUB` | optional legacy | Extended public key for legacy BTC mode. |
 | `BTC_YPUB` | optional legacy | Extended public key in YPUB format. |
@@ -117,7 +133,7 @@ Active Premium users and administrators retain the existing bypass behavior. Pre
 
 ## Live stories and real-time capture
 
-A live story has no file until it ends, when Telegram replaces it with a recording. The bot remembers live stories it sees and checks them every two minutes. It sends the recording to the account's `/monitor` subscribers, and to administrators, Premium users, and (outside Stars mode) anyone who asked for that account while it was live. Users who pay per result are told to search again after it ends. Recordings over 300 MB are sent as a link. The bot stops waiting after 48 hours.
+A live story has no file until it ends, when Telegram replaces it with a recording. The bot remembers live stories it sees and checks them every two minutes. It sends the recording to the account's `/monitor` subscribers, and to administrators, Premium users, and (outside Stars mode) anyone who asked for that account while it was live. Users who pay per result are told to search again after it ends. Recordings over 300 MB are sent as a link, or over 2000 MB with the self-hosted server from [Files over 50 MB](#files-over-50-mb). The bot stops waiting after 48 hours.
 
 Monitored stories are also captured as soon as Telegram announces them, which can save a story deleted before the next hourly check. Telegram announces stories only for some accounts, mainly the userbot's contacts, and the hourly check still covers the rest. Administrators can send `/realtime` to see, for each monitored account, how many new stories arrived this way in the last 30 days.
 
@@ -131,6 +147,8 @@ npm install --legacy-peer-deps
 npm run build
 npm test
 ```
+
+To check that the saved userbot login still works after a Telegram library change, stop the bot and run `node dist/tools/check-userbot.js @username` in the new image, with the same `.env` and `/data`. It only reads: it sends no messages and does not write to `/data`.
 
 ---
 

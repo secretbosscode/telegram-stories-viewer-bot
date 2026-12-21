@@ -1,5 +1,6 @@
 import { bot } from 'index';
 import { chunkMediafiles } from 'lib';
+import { videoDetails } from 'lib/upload-limit';
 import type { MappedStoryItem } from 'types';
 
 function isUploadTooLarge(error: unknown): boolean {
@@ -23,6 +24,7 @@ export async function uploadStoryMedia(
           type: story.mediaType,
           media: { source: story.buffer! },
           caption: captionFor(story).slice(0, 1024),
+          ...(story.mediaType === 'video' ? videoDetails(story) : {}),
         })));
         for (const story of album) deliveredIds.add(story.id);
         continue;
@@ -39,7 +41,7 @@ export async function uploadStoryMedia(
         if (story.mediaType === 'photo') {
           await bot.telegram.sendPhoto(chatId, media, extra);
         } else {
-          await bot.telegram.sendVideo(chatId, media, extra);
+          await bot.telegram.sendVideo(chatId, media, { ...extra, ...videoDetails(story) });
         }
         deliveredIds.add(story.id);
       } catch (error) {
