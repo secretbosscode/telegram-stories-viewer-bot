@@ -32,7 +32,7 @@ import { sendStoriesFx } from 'controllers/send-stories';
 import { isUserPremium } from 'services/premium-service';
 
 export const PROCESSING_TIMEOUT_MS = 10 * 60 * 1000;
-export const PAGINATED_PROCESSING_TIMEOUT_MS = 5 * 60 * 1000;
+export const PAGINATED_PROCESSING_TIMEOUT_MS = PROCESSING_TIMEOUT_MS;
 export const PAID_DELIVERY_HARD_TIMEOUT_MS = 20 * 60 * 1000;
 
 const COOLDOWN_HOURS = { free: 12, premium: 2, admin: 0 };

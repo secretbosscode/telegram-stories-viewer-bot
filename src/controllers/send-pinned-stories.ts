@@ -4,6 +4,7 @@ import { Userbot } from 'config/userbot';
 import { BOT_ADMIN_ID } from 'config/env-config';
 import { bot } from 'index';
 import { chunkMediafiles, timeout, sendTemporaryMessage } from 'lib';
+import { isUploadable, videoDetails } from 'lib/upload-limit';
 import { Markup } from 'telegraf';
 import { t } from 'lib/i18n';
 import { Api } from 'telegram';
@@ -15,7 +16,7 @@ import {
   NotifyAdminParams,
   DownloadStoriesResult,
 } from 'types';
-import { downloadStories, mapStories } from 'controllers/download-stories';
+import { downloadBudgetMs, downloadStories, mapStories } from 'controllers/download-stories';
 import { notifyAdmin } from 'controllers/send-message';
 import { sendStoryFallbacks } from 'controllers/story-fallback';
 import { PartialStoryDeliveryError } from 'controllers/send-paginated-stories';
@@ -41,7 +42,7 @@ async function sendSinglePinned(story: MappedStoryItem, task: SendStoriesArgs['t
   if (story.mediaType === 'photo') {
     await bot.telegram.sendPhoto(task.chatId, media, extra);
   } else {
-    await bot.telegram.sendVideo(task.chatId, media, extra);
+    await bot.telegram.sendVideo(task.chatId, media, { ...extra, ...videoDetails(story) });
   }
 }
 
@@ -113,19 +114,18 @@ export async function sendPinnedStories({ stories, task }: SendStoriesArgs): Pro
     );
 
     const downloadPromise = downloadStories(mapped, 'pinned');
+    const budgetMs = downloadBudgetMs(mapped);
     const timeoutPromise = new Promise<never>((_, reject) =>
-      setTimeout(() => reject(new Error('Download process timed out after 5 minutes.')), 300000),
+      setTimeout(() => reject(new Error(`Download process timed out after ${Math.round(budgetMs / 60000)} minutes.`)), budgetMs),
     );
     const downloadResult = await Promise.race<DownloadStoriesResult>([
       downloadPromise,
       timeoutPromise as unknown as Promise<DownloadStoriesResult>,
     ]);
 
-    const uploadableStories = mapped.filter(
-      (story: MappedStoryItem) => story.buffer && Number(story.bufferSize ?? 0) <= 50,
-    );
+    const uploadableStories = mapped.filter(isUploadable);
     const fallbackCandidates = mapped.filter(
-      (story: MappedStoryItem) => !story.buffer || Number(story.bufferSize ?? 0) > 50,
+      (story: MappedStoryItem) => !isUploadable(story),
     );
 
     if (uploadableStories.length > 0) {
@@ -150,6 +150,7 @@ export async function sendPinnedStories({ stories, task }: SendStoriesArgs): Pro
                 media: { source: story.buffer! },
                 type: story.mediaType!,
                 caption: buildPinnedCaption(story.caption, `Pinned story from ${task.link}`),
+                ...(story.mediaType === 'video' ? videoDetails(story) : {}),
               })),
             );
             album.forEach((story: MappedStoryItem) => deliveredStoryIds.add(story.id));
