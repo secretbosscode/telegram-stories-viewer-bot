@@ -199,7 +199,7 @@ export async function getEntityWithTempContact(input: string): Promise<EntityRes
 
     let targetUser: Api.User | null = null;
     if ('imported' in result && result.imported.length > 0) {
-      const imported = result.imported[0];
+      const imported = result.imported[0]!;
       targetUser = users.find((u) => (u.id as BigInteger).equals(imported.userId)) ?? null;
       shouldCleanup = Boolean(targetUser);
     } else {

@@ -137,7 +137,7 @@ export async function sendGlobalStories({ stories, task, storyOwnersById }: Send
         // A media group must carry 2-10 items; a chunk can legitimately hold one
         // when a single story fills the size budget.
         if (album.length === 1) {
-          const single = album[0];
+          const single = album[0]!;
           const media = { source: single.buffer! };
           const caption = single.caption ?? t(task.locale, 'global.label');
           const extra = {

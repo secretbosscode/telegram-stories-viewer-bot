@@ -61,7 +61,7 @@ test('sends profile photo when changed, archives history and reports deletions',
   // The first sighting is archived to disk.
   const archived = listArchivedPhotos('123');
   expect(archived.map((p) => p.photo_id)).toEqual(['1']);
-  expect(archived[0].file_path && fs.existsSync(archived[0].file_path)).toBe(true);
+  expect(archived[0]!.file_path && fs.existsSync(archived[0]!.file_path)).toBe(true);
 
   await checkSingleMonitor(row.id);
   expect(bot.telegram.sendPhoto).toHaveBeenCalledTimes(1);

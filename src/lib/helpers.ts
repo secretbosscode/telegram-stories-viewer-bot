@@ -56,7 +56,7 @@ const TELEGRAM_ALBUM_LIMIT = 10;
 export function chunkMediafiles(files: StoriesModel): MappedStoryItem[][] {
   const chunks = files.reduce(
     (acc: MappedStoryItem[][], curr: MappedStoryItem) => {
-      const current = acc[acc.length - 1];
+      const current = acc[acc.length - 1]!;
       // An item that exceeds the size budget on its own still has to go
       // somewhere. Placing it in the current chunk when that chunk is empty
       // avoids emitting a leading empty album, which sendMediaGroup rejects and
@@ -91,7 +91,7 @@ function sumOfSizes(list: { bufferSize?: number }[]): number { // Added return t
   }, 0);
 }
 
-export function getRandomArrayItem<T>(arr: T[], prevValue?: T): T {
+export function getRandomArrayItem<T>(arr: T[], prevValue?: T): T | undefined {
   const filteredArr = arr.filter((value) => value !== prevValue);
   const randomIndex = Math.floor(Math.random() * filteredArr.length);
   return filteredArr[randomIndex];

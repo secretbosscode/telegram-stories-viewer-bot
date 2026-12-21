@@ -88,7 +88,7 @@ export function getDailyStats() {
     for (const line of lines) {
       const m = line.match(/^\[(.+?)\]/);
       if (m) {
-        const ts = Date.parse(m[1]);
+        const ts = Date.parse(m[1]!);
         if (ts && ts > dayAgo) errors++;
       }
     }

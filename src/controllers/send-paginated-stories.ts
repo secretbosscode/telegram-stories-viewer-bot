@@ -12,7 +12,7 @@ const TELEGRAM_MEDIA_GROUP_LIMIT = 10;
 
 export class PartialStoryDeliveryError extends Error {
   readonly deliveredStoryIds: number[];
-  readonly cause: unknown;
+  override readonly cause: unknown;
 
   constructor(cause: unknown, deliveredStoryIds: number[]) {
     const message = cause instanceof Error ? cause.message : String(cause);
@@ -114,8 +114,8 @@ export async function sendPaginatedStories({
       for (let offset = 0; offset < uploadableStories.length; offset += TELEGRAM_MEDIA_GROUP_LIMIT) {
         const batch = uploadableStories.slice(offset, offset + TELEGRAM_MEDIA_GROUP_LIMIT);
         if (batch.length === 1) {
-          await sendSingleStory(batch[0], task);
-          deliveredStoryIds.add(batch[0].id);
+          await sendSingleStory(batch[0]!, task);
+          deliveredStoryIds.add(batch[0]!.id);
           continue;
         }
         await bot.telegram.sendMediaGroup(

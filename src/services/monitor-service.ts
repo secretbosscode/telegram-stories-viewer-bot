@@ -538,7 +538,7 @@ export async function replayPendingUsernameNotices(): Promise<void> {
   const startedAt = Date.now();
   let attempted = 0;
   for (let index = 0; index < pending.length; index += 1) {
-    const row = pending[index];
+    const row = pending[index]!;
     if (attempted >= budget) break;
     // The second bound: sends that each run to their deadline cost time the
     // attempt cap cannot see, so a cycle stops replaying once it has spent
@@ -1450,7 +1450,7 @@ async function deliverSnapshotToMonitor(
 
 /** Checks one target for all of its subscribers with a single fetch. */
 async function checkTargetGroup(targetId: string, group: MonitorRow[]): Promise<void> {
-  const label = formatMonitorTarget(group[0]);
+  const label = formatMonitorTarget(group[0]!);
   console.log(
     `[Monitor] Checking ${label} for ${group.length} subscriber${group.length === 1 ? '' : 's'}.`,
   );
@@ -1467,7 +1467,7 @@ async function checkTargetGroup(targetId: string, group: MonitorRow[]): Promise<
         // A monitor stopped during the refresh must not be fetched for or
         // delivered to: its rows are gone and its peer is unresolvable.
         if (!remaining.length) return;
-        const lead = remaining.find((monitor) => monitor.target_access_hash) ?? remaining[0];
+        const lead = remaining.find((monitor) => monitor.target_access_hash) ?? remaining[0]!;
         const snapshot = await fetchTargetSnapshot(lead, photoCheckDue(targetId));
         for (const monitor of remaining) {
           try {

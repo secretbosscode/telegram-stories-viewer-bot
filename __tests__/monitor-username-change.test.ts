@@ -98,7 +98,7 @@ test('updates username using access hash when username changes', async () => {
   const updated = getMonitor(row.id)!;
   expect(updated.target_username).toBe('newname');
   const list = listUserMonitors('tester');
-  expect(list[0].target_username).toBe('newname');
+  expect(list[0]!.target_username).toBe('newname');
   expect(invoke.mock.calls.some((c) => c[0] instanceof Api.users.GetUsers)).toBe(true);
   expect(bot.telegram.sendMessage).toHaveBeenCalledWith('tester', 'translated');
 
@@ -122,7 +122,7 @@ test('refreshMonitorUsername keeps /monitor list in sync', async () => {
   await refreshMonitorUsername(row);
 
   const list = listUserMonitors('tester');
-  expect(list[0].target_username).toBe('fresh');
+  expect(list[0]!.target_username).toBe('fresh');
   expect(getEntityWithTempContact).not.toHaveBeenCalled();
 
   removeMonitor('tester', '200');
@@ -1034,11 +1034,11 @@ test('a notice pending past the deadline is held in the outbox until the send se
   expect(getMonitor(row.id)!.target_username).toBeNull();
   const pending = listPendingUsernameNotices().filter((p) => p.monitor_id === row.id);
   expect(pending).toHaveLength(1);
-  expect(pending[0].telegram_id).toBe('tester');
-  expect(pending[0].text).toBe('translated');
+  expect(pending[0]!.telegram_id).toBe('tester');
+  expect(pending[0]!.text).toBe('translated');
   // Claimed before the send, so a row whose send hangs rotates behind the
   // untried ones instead of filling every batch.
-  expect(pending[0].last_attempt_at).toBeGreaterThan(0);
+  expect(pending[0]!.last_attempt_at).toBeGreaterThan(0);
 
   resolveSend({ message_id: 1 });
   await new Promise((r) => setImmediate(r));

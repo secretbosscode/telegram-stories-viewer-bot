@@ -532,7 +532,7 @@ bot.command('profile', async (ctx) => {
   if (args.length === 0) {
     return ctx.reply(t(locale, 'profile.usage'));
   }
-  const input = args[0];
+  const input = args[0]!;
   const userId = String(ctx.from.id);
   const isAdmin = ctx.from.id === BOT_ADMIN_ID;
   const isPremium = isUserPremium(userId);
@@ -581,7 +581,7 @@ bot.command('archive', async (ctx) => {
   if (args.length < 1) {
     return ctx.reply(t(locale, 'archive.usage'));
   }
-  const username = args[0].replace(/^@/, '');
+  const username = args[0]!.replace(/^@/, '');
   const task: UserInfo = {
     chatId: String(ctx.chat.id),
     link: username,
@@ -715,7 +715,7 @@ bot.command('monitor', async (ctx) => {
     });
     return ctx.reply(msg);
   }
-  const input = args[0];
+  const input = args[0]!;
   const username = input.replace(/^@/, '');
   if (!isAdmin) {
     if (userMonitorCount(userId) >= MAX_MONITORS_PER_USER) {
@@ -764,7 +764,7 @@ bot.command('unmonitor', async (ctx) => {
     });
     return ctx.reply(msg);
   }
-  const inputUn = args[0];
+  const inputUn = args[0]!;
   const username = inputUn.replace(/^@/, '');
   let removed: boolean;
   try {
@@ -805,14 +805,15 @@ bot.command('setpremium', async (ctx) => {
   try {
     const args = ctx.message.text.split(' ').slice(1);
     if (!args.length) return ctx.reply(t(locale, 'admin.setpremiumUsage'));
+    const target = args[0]!;
     let telegramId: string | undefined, username: string | undefined;
-    if (args[0].startsWith('@')) {
-      username = args[0].replace('@', '');
+    if (target.startsWith('@')) {
+      username = target.replace('@', '');
       const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(username) as { telegram_id?: string };
       if (!row?.telegram_id) return ctx.reply(t(locale, 'user.notFound'));
       telegramId = row.telegram_id;
-    } else if (/^\d+$/.test(args[0])) {
-      telegramId = args[0];
+    } else if (/^\d+$/.test(target)) {
+      telegramId = target;
     } else { return ctx.reply(t(locale, 'argument.invalid')); }
     if (!telegramId) return ctx.reply(t(locale, 'telegramId.resolveFail'));
     const days = args[1] ? parseInt(args[1], 10) : undefined;
@@ -830,14 +831,15 @@ bot.command('unsetpremium', async (ctx) => {
   try {
     const args = ctx.message.text.split(' ').slice(1);
     if (!args.length) return ctx.reply(t(locale, 'admin.unsetpremiumUsage'));
+    const target = args[0]!;
     let telegramId: string | undefined, username: string | undefined;
-    if (args[0].startsWith('@')) {
-      username = args[0].replace('@', '');
+    if (target.startsWith('@')) {
+      username = target.replace('@', '');
       const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(username) as { telegram_id?: string };
       if (!row?.telegram_id) return ctx.reply(t(locale, 'user.notFound'));
       telegramId = row.telegram_id;
-    } else if (/^\d+$/.test(args[0])) {
-      telegramId = args[0];
+    } else if (/^\d+$/.test(target)) {
+      telegramId = target;
     } else { return ctx.reply(t(locale, 'argument.invalid')); }
     if (!telegramId) return ctx.reply(t(locale, 'telegramId.resolveFail'));
     removePremiumUser(telegramId);
@@ -853,14 +855,15 @@ bot.command('ispremium', async (ctx) => {
   try {
     const args = ctx.message.text.split(' ').slice(1);
     if (!args.length) return ctx.reply(t(locale, 'admin.ispremiumUsage'));
+    const target = args[0]!;
     let telegramId: string | undefined, username: string | undefined;
-    if (args[0].startsWith('@')) {
-      username = args[0].replace('@', '');
+    if (target.startsWith('@')) {
+      username = target.replace('@', '');
       const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(username) as { telegram_id?: string };
       if (!row?.telegram_id) return ctx.reply(t(locale, 'user.notFound'));
       telegramId = row.telegram_id;
-    } else if (/^\d+$/.test(args[0])) {
-      telegramId = args[0];
+    } else if (/^\d+$/.test(target)) {
+      telegramId = target;
     } else { return ctx.reply(t(locale, 'argument.invalid')); }
     if (!telegramId) return ctx.reply(t(locale, 'telegramId.resolveFail'));
     const premium = isUserPremium(telegramId);
@@ -937,13 +940,14 @@ bot.command('block', async (ctx) => {
   try {
     const args = ctx.message.text.split(' ').slice(1);
     if (!args.length) return ctx.reply(t(locale, 'admin.blockUsage'));
+    const target = args[0]!;
     let telegramId: string | undefined;
-    if (args[0].startsWith('@')) {
-      const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(args[0].replace('@','')) as { telegram_id?: string };
+    if (target.startsWith('@')) {
+      const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(target.replace('@','')) as { telegram_id?: string };
       if (!row?.telegram_id) return ctx.reply(t(locale, 'user.notFound'));
       telegramId = row.telegram_id;
-    } else if (/^\d+$/.test(args[0])) {
-      telegramId = args[0];
+    } else if (/^\d+$/.test(target)) {
+      telegramId = target;
     } else { return ctx.reply(t(locale, 'argument.invalid')); }
     const row = db.prepare('SELECT is_bot FROM users WHERE telegram_id = ?').get(telegramId!) as { is_bot?: number } | undefined;
     blockUser(telegramId!, row?.is_bot === 1);
@@ -958,13 +962,14 @@ bot.command('unblock', async (ctx) => {
   try {
     const args = ctx.message.text.split(' ').slice(1);
     if (!args.length) return ctx.reply(t(locale, 'admin.unblockUsage'));
+    const target = args[0]!;
     let telegramId: string | undefined;
-    if (args[0].startsWith('@')) {
-      const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(args[0].replace('@','')) as { telegram_id?: string };
+    if (target.startsWith('@')) {
+      const row = db.prepare('SELECT telegram_id FROM users WHERE username = ?').get(target.replace('@','')) as { telegram_id?: string };
       if (!row?.telegram_id) return ctx.reply(t(locale, 'user.notFound'));
       telegramId = row.telegram_id;
-    } else if (/^\d+$/.test(args[0])) {
-      telegramId = args[0];
+    } else if (/^\d+$/.test(target)) {
+      telegramId = target;
     } else { return ctx.reply(t(locale, 'argument.invalid')); }
     unblockUser(telegramId!);
     await ctx.reply(t(locale, 'unblock.success', { user: telegramId }));
@@ -1249,7 +1254,7 @@ export async function handleCallbackQuery(ctx: IContextBot) {
     const user = ctx.from!;
     const task: UserInfo = {
       chatId: String(user.id),
-      link: username,
+      link: username!,
       linkType: 'username',
       nextStoriesIds: nextStoriesIds ? JSON.parse(nextStoriesIds) : undefined,
       locale: user.language_code || '',

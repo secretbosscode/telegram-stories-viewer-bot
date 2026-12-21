@@ -362,7 +362,7 @@ async function handleStarsMonitor(ctx: any, next: () => Promise<void>): Promise<
     return ctx.reply(t(locale, 'stars.monitorLimit', { maxTargets: entitlement.maxTargets }));
   }
 
-  const input = args[0];
+  const input = args[0]!;
   const username = input.replace(/^@/, '');
   let added;
   try {
@@ -385,7 +385,7 @@ async function handleStarsUnmonitor(ctx: any, next: () => Promise<void>): Promis
   const args = String(ctx.message?.text || '').split(/\s+/).slice(1);
   if (!args.length) return showActiveMonitoring(ctx, userId);
 
-  const input = args[0];
+  const input = args[0]!;
   const target = input.replace(/^@/, '');
   const existing = listUserMonitors(userId).find(
     (monitor) =>

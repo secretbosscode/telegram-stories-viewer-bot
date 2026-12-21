@@ -136,13 +136,13 @@ export async function sendPinnedStories({ stories, task }: SendStoriesArgs): Pro
       ).catch((error) => console.error('[SendPinnedStories] Failed to send uploading message:', error));
 
       if (uploadableStories.length === 1) {
-        await sendSinglePinned(uploadableStories[0], task);
-        deliveredStoryIds.add(uploadableStories[0].id);
+        await sendSinglePinned(uploadableStories[0]!, task);
+        deliveredStoryIds.add(uploadableStories[0]!.id);
       } else {
         for (const album of chunkMediafiles(uploadableStories)) {
           if (album.length === 1) {
-            await sendSinglePinned(album[0], task);
-            deliveredStoryIds.add(album[0].id);
+            await sendSinglePinned(album[0]!, task);
+            deliveredStoryIds.add(album[0]!.id);
           } else {
             await bot.telegram.sendMediaGroup(
               task.chatId,

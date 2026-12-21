@@ -128,7 +128,7 @@ export const getAllStoriesFx = createEffect(async (task: UserInfo) => {
 
     console.log(`[GetStories] Initial fetch for ${task.link}: ${activeStories.length} active, ${pinnedStories.length} initial pinned.`);
 
-    let lastPinnedStoryId: number | null = pinnedStories.length > 0 ? pinnedStories[pinnedStories.length - 1].id : null;
+    let lastPinnedStoryId: number | null = pinnedStories.length > 0 ? pinnedStories[pinnedStories.length - 1]!.id : null;
     let fetchedCountInLoop = 0;
     while (lastPinnedStoryId !== null) {
       await timeout(1000);
@@ -148,7 +148,7 @@ export const getAllStoriesFx = createEffect(async (task: UserInfo) => {
         );
         if (newPinnedStories.length > 0) {
           pinnedStories.push(...newPinnedStories);
-          lastPinnedStoryId = newPinnedStories[newPinnedStories.length - 1].id;
+          lastPinnedStoryId = newPinnedStories[newPinnedStories.length - 1]!.id;
           fetchedCountInLoop += newPinnedStories.length;
         } else {
           lastPinnedStoryId = null;
@@ -224,7 +224,7 @@ export const getArchivedStoriesFx = createEffect(async (task: UserInfo) => {
       if (!result || result.stories.length === 0) break;
 
       archivedStories.push(...result.stories);
-      offsetId = result.stories[result.stories.length - 1].id;
+      offsetId = result.stories[result.stories.length - 1]!.id;
       fetchedInLoop += result.stories.length;
 
       if (result.stories.length < 100) break;
