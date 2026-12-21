@@ -32,7 +32,7 @@ The normal production mode uses Telegram Stars to sell verified result bundles:
 1. A user searches for a profile or story as usual.
 2. The bot checks for results for free.
 3. When no results exist, the user is told that nothing was found and no invoice is created.
-4. When results exist, the bot shows the result count and offers a native Telegram Stars invoice.
+4. When results exist, the bot shows the result count with blurred previews of up to nine stories and offers a native Telegram Stars invoice.
 5. After Telegram confirms payment, the bot automatically delivers the exact story IDs included in the offer.
 6. Delivery retries survive restarts. If the purchased bundle becomes impossible to deliver, the bot automatically issues a full Stars refund.
 
