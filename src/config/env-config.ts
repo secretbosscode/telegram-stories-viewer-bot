@@ -23,17 +23,6 @@ export const BOT_TOKEN = isDevEnv
   ? getEnvVar('DEV_BOT_TOKEN')
   : getEnvVar('PROD_BOT_TOKEN');
 
-/**
- * Base URL of a self-hosted Bot API server, e.g. http://telegram-bot-api:8081.
- * Empty means Telegram's hosted Bot API, which caps uploads at 50 MB.
- */
-export const BOT_API_ROOT = (process.env.BOT_API_ROOT || parsed?.BOT_API_ROOT || '')
-  .trim()
-  .replace(/\/+$/, '');
-
-/** Largest file, in MB, to send through a self-hosted Bot API server. */
-export const MAX_FILE_MB = Number(process.env.MAX_FILE_MB || parsed?.MAX_FILE_MB) || 300;
-
 /** Telegram id of bot admin */
 export const BOT_ADMIN_ID = Number(getEnvVar('BOT_ADMIN_ID'));
 

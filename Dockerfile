@@ -82,12 +82,7 @@ COPY --from=builder /usr/local/bin/gosu /usr/local/bin/gosu
 
 # Runtime system packages only: the sqlite CLI for inspecting /data by hand,
 # and shadow for the PUID/PGID remapping in entrypoint.sh.
-# The last four are what telegram-bot-api links against.
-RUN apk add --no-cache sqlite shadow libssl3 libcrypto3 libstdc++ zlib
-
-# Telegram's own Bot API server, started by bot-api.sh. Unlike the hosted one
-# it accepts uploads over 50 MB.
-COPY --from=aiogram/telegram-bot-api:10.5 /usr/local/bin/telegram-bot-api /usr/local/bin/telegram-bot-api
+RUN apk add --no-cache sqlite shadow
 
 # Set the working directory inside the container.
 WORKDIR /app
@@ -117,9 +112,8 @@ COPY --from=build --chown=appuser:appgroup /app/dist ./dist
 # =========================================================================
 # Modes are set explicitly so the image never depends on the file mode the
 # checkout happened to produce (entrypoint.sh is 0644 in git).
-COPY entrypoint.sh healthcheck.sh bot-api.sh bot-api-check.js /usr/local/bin/
-RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh \
-  && chmod 0644 /usr/local/bin/bot-api.sh /usr/local/bin/bot-api-check.js
+COPY entrypoint.sh healthcheck.sh /usr/local/bin/
+RUN chmod 0755 /usr/local/bin/entrypoint.sh /usr/local/bin/healthcheck.sh
 
 # Do NOT set `USER appuser` here. The container must start as root so that
 # entrypoint.sh can apply the PUID/PGID mapping and chown /data before dropping
@@ -173,7 +167,6 @@ RUN set -eu; \
       [ "$(id -u):$(id -g)" = "568:568" ] || { echo "running as $(id -u):$(id -g), expected 568:568" >&2; exit 1; }; \
       touch /data/.write-probe && rm /data/.write-probe; \
       test -r /app/dist/index.js; \
-      telegram-bot-api --version; \
       cd /app && node -e "new (require(\"better-sqlite3\"))(\":memory:\").prepare(\"select 1\").get()"; \
       cd /app && node -e "for (const m of [\"telegraf\",\"teleproto\",\"effector\",\"dotenv\",\"node-cron\",\"bip32\",\"bitcoinjs-lib\",\"tiny-secp256k1\",\"p-limit\",\"big-integer\",\"bs58check\",\"jpeg-js\"]) require(m)"; \
       echo "entrypoint OK: app user $(id -u):$(id -g) can write /data and load runtime modules"'
