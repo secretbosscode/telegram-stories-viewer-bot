@@ -23,19 +23,12 @@ fi
 if [ "$(id -u)" = "0" ]; then
   chown -R appuser:appgroup /data
 fi
+# v1.38.0 ran its own Bot API server. Remove what it kept in /data, which
+# includes a login for the bot.
+rm -rf /data/bot-api /data/bot-api-root
 # =========================================================================
 # EXECUTE MAIN COMMAND
 # =========================================================================
-# The local Bot API server is only needed when the bot itself is starting.
-. /usr/local/bin/bot-api.sh
-if [ "$1" = "node" ]; then
-  if [ "$(id -u)" = "0" ]; then
-    start_bot_api gosu appuser
-  else
-    start_bot_api
-  fi
-fi
-
 # `exec gosu appuser "$@"` switches from the root user to 'appuser'
 # and then executes the command provided in the Dockerfile's CMD.
 if [ "$(id -u)" = "0" ]; then

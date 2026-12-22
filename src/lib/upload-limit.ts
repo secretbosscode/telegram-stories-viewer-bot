@@ -1,18 +1,8 @@
-import { BOT_API_ROOT, MAX_FILE_MB } from 'config/env-config';
 import { Api } from 'teleproto';
 import type { MappedStoryItem } from 'types';
 
-const HOSTED_LIMIT_MB = 50;
-const SELF_HOSTED_LIMIT_MB = 2000;
-
-/**
- * Largest file, in MB, the bot sends. Telegram's hosted Bot API refuses more
- * than 50. A self-hosted server accepts 2000, but files are held in memory, so
- * MAX_FILE_MB (300 by default) applies there.
- */
-export const MAX_UPLOAD_MB = BOT_API_ROOT
-  ? Math.min(SELF_HOSTED_LIMIT_MB, Math.max(HOSTED_LIMIT_MB, MAX_FILE_MB))
-  : HOSTED_LIMIT_MB;
+/** Largest file, in MB, that Telegram's Bot API accepts from a bot. */
+const MAX_UPLOAD_MB = 50;
 
 /** True when a story was downloaded and is small enough to send as a file. */
 export function isUploadable(story: MappedStoryItem): boolean {

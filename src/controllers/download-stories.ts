@@ -5,7 +5,6 @@ import { Api } from 'teleproto';
 import pLimit from 'p-limit'; // Ensure: npm install p-limit (if not already)
 import { ensureStealthMode } from 'services/stealth-mode';
 import { isNotConnectedError } from 'lib/telegram-retry';
-import { MAX_UPLOAD_MB } from 'lib/upload-limit';
 
 // --- Configuration for Concurrency ---
 // If you get FLOOD_WAIT errors from Telegram, lower this.
@@ -23,8 +22,8 @@ export const DOWNLOAD_TIMEOUT_MS = Number(process.env.STORY_DOWNLOAD_TIMEOUT_MS)
 
 // A download is held in memory, and the recording of a long live story could
 // exhaust it. Ordinary stories stay far below 300 MB; above the limit, callers send
-// a link. Raising MAX_FILE_MB raises this limit too.
-const MAX_DOWNLOAD_BYTES = Math.max(300, MAX_UPLOAD_MB) * 1024 * 1024;
+// a link.
+const MAX_DOWNLOAD_BYTES = 300 * 1024 * 1024;
 
 function mediaBytes(media: Api.TypeMessageMedia): number {
   return 'document' in media && media.document && 'size' in media.document

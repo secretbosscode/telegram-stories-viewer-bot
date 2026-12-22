@@ -7,7 +7,6 @@ const reconnect = jest.fn(async () => undefined);
 jest.mock('../src/config/userbot', () => ({
   Userbot: { getInstance: jest.fn(), reconnect },
 }));
-jest.mock('../src/config/env-config', () => ({ BOT_API_ROOT: '' }));
 jest.mock('../src/services/stealth-mode', () => ({ ensureStealthMode: jest.fn(async () => false) }));
 
 import { Userbot } from '../src/config/userbot';

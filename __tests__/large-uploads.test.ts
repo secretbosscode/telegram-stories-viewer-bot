@@ -18,10 +18,9 @@ const makeVideo = (id: number, bufferSize: number): any => ({
   bufferSize,
 });
 
-/** Loads the senders as they behave with, or without, a self-hosted server. */
-function load(root: string) {
+function load() {
   jest.resetModules();
-  jest.doMock('config/env-config', () => ({ BOT_ADMIN_ID: 0, BOT_API_ROOT: root, MAX_FILE_MB: 300 }));
+  jest.doMock('config/env-config', () => ({ BOT_ADMIN_ID: 0 }));
   jest.doMock('index', () => ({ bot: { telegram }, GLOBAL_STORIES_PAGE_SIZE: 50 }));
   jest.doMock('lib', () => ({
     chunkMediafiles: (jest.requireActual('../src/lib/helpers') as any).chunkMediafiles,
@@ -54,33 +53,19 @@ beforeEach(() => {
 });
 
 describe.each(['sendPinnedStories', 'sendPaginatedStories'] as const)('%s', (name) => {
-  test('sends a 120 MB video as a file through a self-hosted server', async () => {
-    const send = load('http://telegram-bot-api:8081')[name];
-    expect(await send({ stories: [makeVideo(1, 120)], task })).toEqual([1]);
+  test('sends a video under 50 MB as a file, with its size and length', async () => {
+    const send = load()[name];
+    expect(await send({ stories: [makeVideo(1, 40)], task })).toEqual([1]);
     expect(telegram.sendVideo.mock.calls[0]![2]).toMatchObject({
       width: 1080, height: 1920, duration: 60, supports_streaming: true,
     });
     expect(sendStoryFallbacks).not.toHaveBeenCalled();
   });
 
-  test('still sends a link for it through the hosted API', async () => {
-    const send = load('')[name];
+  test('sends a link for a video over 50 MB', async () => {
+    const send = load()[name];
     expect(await send({ stories: [makeVideo(1, 120)], task })).toEqual([1]);
     expect(telegram.sendVideo).not.toHaveBeenCalled();
     expect(sendStoryFallbacks).toHaveBeenCalledTimes(1);
   });
-
-  test('sends a link for a file over the self-hosted limit', async () => {
-    const send = load('http://telegram-bot-api:8081')[name];
-    await send({ stories: [makeVideo(1, 2100)], task });
-    expect(telegram.sendVideo).not.toHaveBeenCalled();
-    expect(sendStoryFallbacks).toHaveBeenCalledTimes(1);
-  });
-});
-
-test('sendGlobalStories delivers large files only through a self-hosted server', async () => {
-  await load('http://telegram-bot-api:8081').sendGlobalStories({ stories: [makeVideo(1, 120)], task });
-  expect(telegram.sendVideo).toHaveBeenCalledTimes(1);
-  await load('').sendGlobalStories({ stories: [makeVideo(1, 120)], task });
-  expect(telegram.sendVideo).toHaveBeenCalledTimes(1);
 });
